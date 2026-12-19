@@ -1,0 +1,169 @@
+---
+name: game-anim
+description: Create, plan, improve or audit a character animation for this Unreal Engine project. Use for any request about an attack, combo, dodge, jump, walk, run, idle, hit reaction, death or enemy move.
+---
+
+# Game animation
+
+You build animations by writing key poses in a JSON file. The script `motion.py` in this folder turns the file into a `.glb` and measures it. Then you import the `.glb` into Unreal.
+
+## Rules
+
+1. Do one step at a time. Wait for each result before the next step.
+2. Use only tools that exist. Find them with `list_toolsets`, then read their arguments with `describe_tools`. Never guess a tool name.
+3. Say a step worked only after you have read the result back.
+4. If the same step fails twice, stop. Tell the user the exact error and what you tried.
+5. Never overwrite or delete the user's assets. Put new ones in `/Game/Anim/Proto`.
+
+## Choose the job
+
+| The user wants | Do |
+|---|---|
+| An animation made | CREATE |
+| To be asked questions, or has only a vague idea | GUIDE, then CREATE |
+| A better prompt | PROMPT |
+| A check or critique | AUDIT |
+
+## CREATE
+
+**Step 1. Write the plan.** Fill in every line and show it to the user:
+
+```
+Feel: the player should feel ___, because the body ___
+Used by: player or enemy
+Frames at 30 fps: wind-up __, strike __, recovery __, total __
+Force order: foot, hips, chest, arm, weapon
+Cancel from frame: __
+I assumed: ___
+```
+
+One clip has one action. If the user asked for two actions, plan two clips and build the first.
+
+Frame budget:
+
+| Move | Wind-up | Strike | Recovery |
+|---|---|---|---|
+| Player light attack | 3-7 | 2-3 | 10-16 |
+| Player heavy attack | 12-20 | 3-5 | 20-30 |
+| Normal enemy attack | 15-25 | 3-5 | 15-30 |
+| Boss attack | 25-45 | 3-6 | 30-60 |
+| Walk loop, two steps | 30-40 total, 150 cm/s | | |
+| Run loop, two steps | 16-20 total, 400 cm/s | | |
+
+What feel words mean:
+
+| Word | Change |
+|---|---|
+| heavy | Longer wind-up. Hips arrive 2-4 frames before the hand. Hips drop 8-15 cm at the hit. Slow settle |
+| fast, light | Short wind-up. Hips drop under 5 cm. Short recovery |
+| snappy | 2-4 frames from wind-up to hit. Hold the hit pose 2-3 frames |
+| smooth | Hips, chest and hand offset by 2-4 frames. No holds |
+| scary | Long still hold before the strike, then very fast |
+| tired | Chest lean 10-20. Slow rise, fast drop |
+
+**Step 2. Copy the closest example** from the `examples` folder to a new file, then change its numbers. Do not write the file from nothing.
+- `greatsword_heavy.json`: player attack with a step
+- `ogre_slam.json`: enemy attack with a long warning
+- `walk.json`: loop
+
+Positions are `[forward, right, up]` in cm. Left side is negative right.
+
+| Control | Meaning | Normal values |
+|---|---|---|
+| `hips` | Hip position in the world | up: standing 90, fighting 86, deep lunge 72 |
+| `hips_rot`, `chest_rot`, `head_rot` | `lean` forward, `tilt` right, `turn` right, in degrees | -50 to 50 |
+| `foot_l`, `foot_r` | Ball of the foot in the world. Up 0 is on the ground | Same numbers at two keys means it stays planted |
+| `foot_l_rot`, `foot_r_rot` | `lean` 35 lifts the heel | |
+| `hand_l`, `hand_r` | Hand, measured from the middle of the shoulders | guard `[28, 14, -15]`, overhead `[5, 14, 35]`, hanging `[4, 26, -52]`. Stay within 50 of the shoulder |
+| `blade_r` | Direction the weapon points | `[1, 0, 0]` is forward |
+| `root` | Ground position of the character | Moves with the hips |
+
+- **An attack uses the whole body.** Keep the foot and hip keys from the example and scale them down for a light move. Do not delete them. One foot is 40 cm or more ahead, the chest turns 25 degrees or more into the hit, and the free hand pulls back as the other goes out.
+- A key lists only what changes at that frame.
+- `weapon.offhand` locks the second hand to the handle. Keep it for a two-handed weapon. **Remove it for a one-handed weapon**, then pose the free hand yourself.
+- `ease` is `smooth`, `accelerate` (into a hit), `settle` (after a hit), `linear` or `hold`. It sets how the body moves from this key to the next. `settle` starts at full speed, so use it only on the hit key.
+- `events` holds `hit_start`, `hit_end` and `cancel`. The hit window is 2 frames or longer. `cancel` comes after `hit_end`.
+- For a loop, the last key is the first key plus the distance travelled.
+
+**Step 3. Build it.** Run in a terminal, from this folder:
+
+```
+python motion.py build clip.json -o out
+```
+
+It needs Python with numpy and Pillow. If you have no terminal tool, give the user the file and this command, and ask for the text it prints.
+
+**Step 4. Fix it.** Read the list under PROBLEMS. Fix one problem at a time, then build again. Stop when the list says "none found".
+
+| Message | Fix |
+|---|---|
+| OUT OF REACH | Move that hand closer, or the hips forward |
+| FOOT SLIDE | Use the same foot numbers at both keys, or lift the foot (up 8) between them |
+| ARM LEADS THE BODY | Move the hips key 2-3 frames earlier |
+| EVERYTHING AT ONCE | Same: hips first, then chest, then hand |
+| ARM ONLY | Change each thing it names: turn the chest, move the hips, pull back the free hand, set one foot ahead |
+| HIT WINDOW MISSES THE SWING | Move `hit_start` and `hit_end` so the fastest hand frame is between them |
+| HIT WINDOW TOO SHORT | Make `hit_end` at least 2 frames after `hit_start` |
+| CANCEL BEFORE THE HIT | Move `cancel` to a frame after `hit_end` |
+| TOO CLOSE | Move that hand 15 cm or more from its shoulder. The shoulders are at `[0, 18, 0]` right and `[0, -18, 0]` left |
+| POP | Fix TOO CLOSE first. Then look at the key before that frame: if it says `accelerate` and nothing is hit there, change it to `settle`. If the key at that frame says `settle` and is not the hit, change it to `smooth`. If it stays, add a key for that body part halfway between the keys around that frame |
+| THROUGH THE FLOOR | Set that foot's up value to 0 or more |
+| OVER-TWIST | Turn the hips the same way as the chest, at least a third as far |
+| NEEDS A BREAKDOWN | Add a hand key between the two frames |
+| LOOP POPS | Make the last key equal the first plus the travel |
+| ROOT LEFT BEHIND | Add `root` keys that follow the hips |
+
+Then ask the user to open the `.gif` in `out` and say if it looks right.
+
+**Step 5. Import it.** Find the tool named `ImportFile` in the skeletal mesh toolset. Read its arguments, then call it with the full path of the `.glb`, folder `/Game/Anim/Proto`, and replace set to false.
+
+**Step 6. Add root motion and events.** Use the `execute_python` tool. Change the names and numbers:
+
+```python
+import unreal
+lib = unreal.AnimationLibrary
+seq = unreal.load_asset("/Game/Anim/Proto/NAME")
+lib.set_root_motion_enabled(seq, True)
+lib.add_animation_notify_track(seq, "Combat")
+lib.add_animation_notify_state_event(seq, "Combat", 14 / 30, 3 / 30, unreal.load_class(None, "/Game/PATH/ANS_HitWindow.ANS_HitWindow_C"))
+unreal.EditorAssetLibrary.save_loaded_asset(seq)
+lib.get_sequence_length(seq)
+```
+
+Put imports at the top. The last line is the value you get back: it must equal frames / 30. The hit window class belongs to the user's project, so ask for its path. Leave that line out if there is none.
+
+**Step 7. Report.** List: the files made, the frames of each phase, the event times, what you assumed, and what you did not check. Tell the user to right-click the sequence and choose Retarget Animations to put it on their character.
+
+## GUIDE
+
+Ask these in order, one message at a time, with your suggestion first. Skip any the user already answered. "You decide" is a good answer.
+
+1. What should the player feel when this happens? Who does it, and with what weapon?
+2. Is it the player's move or an enemy's? Can it be interrupted?
+3. Where does the power come from: a step, a twist, a jump, or only the arms? How does it end?
+
+Then show the plan from CREATE step 1 and ask: "Is this the move, or what should change?" Build only after they agree.
+
+## PROMPT
+
+1. Find the main action. Split several actions into several prompts.
+2. Replace each feel word with what the body does.
+3. Say the start pose, the action with its direction, and the end pose.
+4. Say what should be there, not what should not.
+
+Answer with: the new prompt in a code block, then two lines on what you changed. For text-to-motion tools, start with "A person", stay under 60 words, and leave out cameras, clothes and frame numbers.
+
+## AUDIT
+
+1. Get a `.glb`. In Unreal: right-click the sequence, Asset Actions, Export.
+2. Run `python motion.py check FILE.glb -o out` (add `--loop` for a loop).
+3. Compare its numbers with the frame budget for that kind of move.
+4. Report up to five problems, worst first, in this form:
+
+```
+1. PROBLEM (frames): what is wrong
+   Why it matters: ...
+   Fix: exact change in frames, cm or degrees
+```
+
+Use only numbers the script printed. Say what you could not check.

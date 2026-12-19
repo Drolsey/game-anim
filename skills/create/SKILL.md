@@ -1,0 +1,58 @@
+---
+name: create
+description: Create a game animation from a plain-language prompt. Works out what the user means, plans it like a game animator (states, frame budget, key poses, weight), then builds a real animation file (.glb for Unreal Engine 5, Blender, Unity, Godot) with a preview, hit windows and engine settings, and places it through Blender MCP or Unreal MCP when connected. Use whenever the user asks to make, animate, generate or prototype a character or game motion, such as an attack, combo, dodge, jump, walk or run cycle, idle, hit reaction, death, enemy telegraph or traversal move, or to change one made earlier ("make it heavier"), even if they never say "skill" or "Unreal". Not for app, website or UI transitions.
+argument-hint: "[describe the animation]"
+---
+
+# Create a game animation
+
+Turn the request into a finished clip without making the user do the planning. They gave one sentence; the craft is in working out what it implies.
+
+Shared files are in `${CLAUDE_PLUGIN_ROOT}` (two folders above this file).
+
+## 1. Understand it
+
+Read `${CLAUDE_PLUGIN_ROOT}/references/brief.md`, and the matching parts of `references/playbook.md` (timing, and the type of motion). Write the brief.
+
+Make the decisions yourself and list them under "Assumed". Ask only when two readings would give *different animations* and nothing in the request or the project settles it (is this the player's attack or the boss's?). Then ask one question. If the user wants to decide the details themselves, that is the `guide` skill.
+
+If the request holds several actions, split it into atomic clips. Build the one that carries the idea first, and list the others.
+
+Tell the user your reading in two or three lines before building: the feeling, the timing, and the biggest assumption. Keep going without waiting.
+
+## 2. Pick the route
+
+| Situation | Route |
+|---|---|
+| One humanoid, body motion (the usual case) | Build it here with `scripts/motion.py` |
+| The same, and Blender MCP or Unreal MCP tools are in this session | Build and check it here first, then follow `references/connections.md` to import it, put it on their character, add events and look at it there. Search for the tools if they are not listed yet |
+| They want a Llama model in Unreal to do it | Set that up with `references/connections.md` |
+| User names a generator, or wants natural motion-capture movement | Write the prompt with `references/generators.md`, plus edit notes for timing and events |
+| 2D sprites, creatures, faces, two characters, video | The brief plus the right prompt from `references/generators.md`. Say plainly that this set does not build those files |
+| Doors, pickups, UI, recoil | Code for their engine, with a curve, scaled by delta time |
+
+## 3. Build it in passes
+
+For the `motion.py` route, read `${CLAUDE_PLUGIN_ROOT}/references/clip-format.md` and the closer example in `references/examples/`. Work in `animations/<clip name>/` in the project (or the current folder): `brief.md`, `clip.json`, and the output.
+
+1. **Block.** Write the key poses and build with `--stepped`. **Open the sheet image and look at it.** Judge the poses as an animator would: can you name the action from the outline, in the game camera row for the player's character or the front 3/4 row for an enemy? Is the weight over the right foot? Is the contact pose the strongest? Fix poses now, before any smoothing.
+2. **Spline.** Build normally. Clear everything under PROBLEMS, and look at the sheet again. Check that the order of force and the hit window match the brief.
+3. **Polish.** Add the offsets, the overshoot and the moving hold. Then re-read the "Feel" line: does each feel word show up in what was built? A clip can pass every measurement and still be dull.
+
+Three to five builds is normal. If a problem survives that, say so instead of hiding it.
+
+The script needs Python with numpy and Pillow. If those are missing, ask before installing.
+
+## 4. Hand it over
+
+Show the preview: use `SendUserFile` with the `.gif` if you have it, otherwise link it. Then, in this order:
+
+- What it does and how it reads, in one or two sentences.
+- A small table of phases with frames and ms, and the events with their times.
+- How to put it in their engine, only the steps they need (`references/unreal.md`), or what you already did there through the connection and read back.
+- What you assumed, as things they can change in a word ("say *faster wind-up* or *more lean*").
+- What this is: hand-keyed body motion on a plain skeleton, good for gameplay timing and as a base. Fingers, face and cloth are not in it, and it has not been tried in their game.
+
+## Changing it later
+
+Edit `clip.json`; do not start over. Turn the note into settings with the feel dictionary, change those only, rebuild, and say which numbers moved ("heavier: wind-up 10 to 14 frames, hips 6 cm lower at contact"). That teaches the user which knobs exist.
