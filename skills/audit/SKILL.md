@@ -18,8 +18,8 @@ An animation is only wrong compared with its purpose. Look for a `brief.md` besi
 
 | You have | Do this |
 |---|---|
-| `.glb` | `python ${CLAUDE_PLUGIN_ROOT}/scripts/motion.py check <file> -o <temp folder>` (add `--loop` for cycles), then open the sheet image |
-| `.fbx`, `.bvh` | Convert to `.glb` with Blender, or ask for a `.glb` export from Unreal. Commands are in `references/unreal.md` |
+| `.glb`, `.bvh` | `python ${CLAUDE_PLUGIN_ROOT}/scripts/motion.py check <file> -o <temp folder>` (add `--loop` for cycles), then open the sheet image |
+| `.fbx`, or a `.bvh` the script refuses | Convert to `.glb` with Blender, or ask for a `.glb` export from Unreal. Commands are in `references/unreal.md` |
 | Video | If ffmpeg is available: `ffmpeg -i clip.mp4 -vf "fps=15,scale=320:-1,tile=6x4" sheet_%02d.png`, then read the images. For a fast strike, use `fps=30` on that stretch. If not, ask for a GIF or screenshots of the key moments |
 | GIF, images, sprite sheet | Read them. Pull GIF frames with Pillow, and use the frame durations for timing |
 | Unreal or Blender connection | Export the clip to `.glb` and measure it, then read notifies, montage and root motion settings through the connection. See `references/connections.md` |

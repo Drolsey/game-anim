@@ -19,7 +19,7 @@ Each kind of generator listens to different words. A prompt that is perfect for 
 - Trained on locomotion, gestures, everyday actions, object interactions, game combat, dance, and styles such as tired, angry, happy, sad, scared, drunk, injured, stealthy, old and childlike. Unusual actions (baseball batting is their example) come out badly.
 - Up to 10 seconds per prompt. For a sequence, each prompt must make sense alone: "A person carrying a box comes to a stop", not "Then the person stops".
 - Takes key poses, hand and foot targets and ground paths as constraints, under about 20 keyframes of each. Use this to pin the contact pose.
-- Needs about 17 GB of video memory, or under 3 GB with the text encoder on the CPU. Writes NPZ, or BVH with `--bvh`.
+- Needs about 17 GB of video memory, or under 3 GB with the text encoder on the CPU. Writes NPZ, or BVH with `--bvh`. The `kimodo` skill has the command, the check and the Unreal steps.
 
 **HY-Motion 1.0 (Tencent).** Official guidance:
 - English, under 60 words, describing the action or the limbs and torso.

@@ -1,7 +1,7 @@
-"""Turn key poses into a skinned .glb, and measure any humanoid .glb clip.
+"""Turn key poses into a skinned .glb, and measure any humanoid .glb or .bvh clip.
 
   python motion.py build clip.json [-o outdir] [--stepped]   key poses -> .glb + preview + report
-  python motion.py check clip.glb  [-o outdir] [--loop] [--weapon r:90] [--fps 30]
+  python motion.py check clip.glb  [-o outdir] [--loop] [--weapon r:90] [--fps 30]   (or clip.bvh, in centimetres)
   python motion.py selftest
 
 Clip format: ../references/clip-format.md. Needs numpy and Pillow.
@@ -374,18 +374,81 @@ def read_glb(path, fps=30):
     return [nd.get("name", "") for nd in nodes], parent, M, np.concatenate([rest[i] for i in range(len(nodes))])
 
 
+def read_bvh(path, fps=None):
+    """A .bvh in centimetres, Y up -> the same four things as read_glb, plus the rate used. fps=None keeps the file's own."""
+    words = iter(Path(path).read_text(encoding="utf-8").split())
+    names, parent, offset, channels, stack = [], [], [], [], []
+    for w in words:
+        if w in ("ROOT", "JOINT", "End"):
+            name = next(words)
+            names.append("" if w == "End" else name)
+            parent.append(stack[-1] if stack else -1)
+            offset.append([0, 0, 0])
+            channels.append([])
+        elif w == "{":
+            stack.append(len(names) - 1)
+        elif w == "}":
+            stack.pop()
+        elif w == "OFFSET":
+            offset[stack[-1]] = [float(next(words)) for _ in range(3)]
+        elif w == "CHANNELS":
+            channels[stack[-1]] = [next(words) for _ in range(int(next(words)))]
+        elif w == "MOTION":
+            break
+    try:
+        assert names and next(words) == "Frames:"
+        count = int(next(words))
+        assert [next(words), next(words)] == ["Frame", "Time:"]
+        step = float(next(words))
+        data = np.array([float(w) for w in words]).reshape(count, sum(map(len, channels)))
+    except (AssertionError, StopIteration, ValueError):
+        fail(f"{path} is not a complete .bvh: the motion block does not match the skeleton")
+    offset = np.array(offset) / 100
+    rest = np.repeat([np.eye(4)], len(names), 0)
+    for j, p in enumerate(parent):
+        rest[j, :3, 3] = offset[j] + (rest[p, :3, 3] if p >= 0 else 0)
+    rest[:, 1, 3] -= rest[:, 1, 3].min()              # files often put the resting hips at the origin, so stand the skeleton on the floor
+    if not .5 < np.ptp(rest[:, 1, 3]) < 4:
+        fail(f"the skeleton in {path} is {np.ptp(rest[:, 1, 3]):.2f} m tall if its units are centimetres, Y up. Export it again in centimetres with a standing rest pose (Kimodo: --bvh_standard_tpose).")
+    fps = fps or round(1 / step)
+    t = np.arange(round((count - 1) * step * fps) + 1) / fps
+    data = data[np.clip(np.round(t / step).astype(int), 0, count - 1)]   # shortcut: nearest frame, interpolate if a slower file must be sampled faster
+    M, at = np.tile(np.eye(4), (len(t), len(names), 1, 1)), 0
+    for j, p in enumerate(parent):
+        m = np.tile(np.eye(4), (len(t), 1, 1))
+        m[:, :3, 3] = offset[j]
+        for c in channels[j]:
+            v, k = data[:, at], "XYZ".index(c[0])
+            at += 1
+            if c.endswith("position"):
+                m[:, k, 3] = v / 100                  # replaces the offset, as Blender reads it
+            else:
+                a, b = (k + 1) % 3, (k + 2) % 3
+                q = np.tile(np.eye(3), (len(t), 1, 1))
+                q[:, a, a] = q[:, b, b] = np.cos(np.radians(v))
+                q[:, b, a] = np.sin(np.radians(v))
+                q[:, a, b] = -q[:, b, a]
+                m[:, :3, :3] = m[:, :3, :3] @ q
+        M[:, j] = M[:, p] @ m if p >= 0 else m
+    return names, parent, M, rest, fps
+
+
 # ---------- measuring ----------
 ALIASES = {"root": ["root"], "pelvis": ["pelvis", "hips", "hip"], "head": ["head"],
-           "chest": ["spine05", "spine03", "spine2", "upperchest", "chest", "spine003", "spine002"]}
+           "chest": ["spine05", "spine03", "upperchest", "chest", "spine2", "spine003", "spine002"]}
 for s, side in (("l", "left"), ("r", "right")):
-    for k, v in {"upperarm": "upperarm arm", "lowerarm": "lowerarm forearm", "hand": "hand", "thigh": "thigh upleg upperleg",
+    for k, v in {"upperarm": "upperarm arm", "lowerarm": "lowerarm forearm", "hand": "hand", "thigh": "thigh upleg upperleg leg",
                  "calf": "calf shin lowerleg leg", "foot": "foot", "ball": "ball toe toebase toes"}.items():
         ALIASES[f"{k}_{s}"] = [x for w in v.split() for x in (w + s, side + w)]
 
 
 def find_bones(names):
     clean = ["".join(c for c in n.split(":")[-1].lower() if c.isalnum()) for n in names]
-    return {k: clean.index(next(a for a in v if a in clean)) for k, v in ALIASES.items() if set(v) & set(clean)}
+    B = {k: clean.index(next(a for a in v if a in clean)) for k, v in ALIASES.items() if set(v) & set(clean)}
+    for s in "lr":                                    # "LeftLeg" is the thigh in Kimodo (with LeftShin) but the calf in Mixamo
+        if B.get(f"thigh_{s}", -1) == B.get(f"calf_{s}"):
+            del B[f"thigh_{s}"]
+    return B
 
 
 def spans(mask):
@@ -393,9 +456,13 @@ def spans(mask):
     return [(int(a), int(b) - 1) for a, b in zip(e[::2], e[1::2])]
 
 
-def measure(path, loop=False, fps=30, events=None, weapon=None):
+def measure(path, loop=False, fps=None, events=None, weapon=None):
     """Returns (facts, problems, data for the pictures)."""
-    names, parent, M, rest = read_glb(path, fps)
+    if Path(path).suffix.lower() == ".bvh":
+        names, parent, M, rest, fps = read_bvh(path, fps)
+    else:
+        fps = fps or 30
+        names, parent, M, rest = read_glb(path, fps)
     B = find_bones(names)
     missing = [b for b in ("pelvis", "foot_l", "foot_r", "hand_l", "hand_r", "thigh_l", "thigh_r") if b not in B]
     if missing:
@@ -452,6 +519,10 @@ def measure(path, loop=False, fps=30, events=None, weapon=None):
     if not loop and seq[hand].max() > 300:
         hit = peaks[hand]
         R.append(f"fastest hand moment: {ms(hit)}, the likely contact point")
+        v = seq[hand]
+        hits = [f for f in range(n) if v[f] == v[max(0, f - 3):f + 4].max() > v.max() / 2]
+        if len(hits) > 1:
+            R.append(f"{hand} speeds up {len(hits)} times, possible hits: " + ", ".join(ms(f) for f in hits))
         if hit < peaks["hips"]:
             bad.append(f"ARM LEADS THE BODY  hand peaks at f{hit}, hips only at f{peaks['hips']}: power should travel hips -> chest -> hand")
         elif len(set(peaks.values())) == 1:
@@ -594,6 +665,33 @@ def build(path, outdir, stepped=False):
     return R, bad, notes, out
 
 
+def kimodo_bvh(path, data):
+    """Test helper: write a measured clip the way Kimodo does (still Root, travel on Hips, its joint names, no End Sites)."""
+    X, M, B, parent, n, fps, _ = data
+    theirs = {"root": "Root", "pelvis": "Hips", "spine_01": "Spine1", "spine_02": "Spine2", "spine_03": "Chest", "neck_01": "Neck1", "head": "Head"}
+    for s, side in (("l", "Left"), ("r", "Right")):
+        theirs |= {f"{a}_{s}": side + b for a, b in (("clavicle", "Shoulder"), ("upperarm", "Arm"), ("lowerarm", "ForeArm"), ("hand", "Hand"),
+                                                    ("thigh", "Leg"), ("calf", "Shin"), ("foot", "Foot"), ("ball", "ToeBase"))}
+    out, rows = ["HIERARCHY"], [[] for _ in range(n + 1)]
+
+    def joint(j):
+        p = PARENT[j]
+        off = (REST[j] - REST[p]) * 100 if p >= 0 else REST[j]
+        chans = "6 Xposition Yposition Zposition" if j < 2 else "3"
+        out.extend([("JOINT " if p >= 0 else "ROOT ") + theirs[NAMES[j]], "{", "OFFSET " + " ".join(map(str, off)), f"CHANNELS {chans} Zrotation Yrotation Xrotation"])
+        for f, row in enumerate(rows):
+            r = np.eye(3) if j == 0 else M[f, j, :3, :3] if j == 1 else M[f, p, :3, :3].T @ M[f, j, :3, :3]
+            row.extend([] if j > 1 else X[f, j] * 100 * j)
+            row.extend(np.degrees([np.arctan2(r[1, 0], r[0, 0]), -np.arcsin(np.clip(r[2, 0], -1, 1)), np.arctan2(r[2, 1], r[2, 2])]))
+        for c in (c for c, q in enumerate(PARENT) if q == j):
+            joint(c)
+        out.append("}")
+
+    joint(0)
+    out.extend(["MOTION", f"Frames: {n + 1}", f"Frame Time: {1 / fps}"] + [" ".join(map(str, r)) for r in rows])
+    Path(path).write_text("\n".join(out))
+
+
 def selftest():
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
@@ -612,7 +710,19 @@ def selftest():
         assert any("HIT WINDOW TOO SHORT" in b for b in bad), "a 33 ms window must be flagged"
         assert not any("CANCEL" in b for b in bad), bad
         assert any("CANCEL BEFORE" in b for b in run("early", events={"hit_start": 9, "hit_end": 12, "cancel": 5})[1]), "a cancel before the hit must be flagged"
-        _, _, (X, M, B, *_) = measure(out + ".glb")
+        _, _, data = measure(out + ".glb")
+        X, M, B = data[:3]
+        kimodo_bvh(tmp / "kimodo.bvh", data)
+        _, _, (X2, M2, B2, _, n2, fps2, _) = measure(tmp / "kimodo.bvh")
+        assert (n2, fps2, set(B2)) == (20, 30, set(B)), (n2, fps2, set(B) ^ set(B2))
+        for b in set(B) - {"root"}:
+            assert np.allclose(X2[:, B2[b]], X[:, B[b]], atol=1e-4) and np.allclose(M2[:, B2[b], :3, :3], M[:, B[b], :3, :3], atol=1e-4), f"{b} moved in the .bvh round trip"
+        (tmp / "cut.bvh").write_text((tmp / "kimodo.bvh").read_text().rsplit("\n", 1)[0])
+        try:
+            read_bvh(tmp / "cut.bvh")
+            raise AssertionError("a .bvh with missing frames must be refused")
+        except SystemExit:
+            pass
         at = lambda b, f: (X[f, B[b]] @ np.array([[0, -1, 0], [0, 0, 1], [1, 0, 0]])) * 100   # back to [forward, right, up] cm
         assert np.allclose(at("ball_l", 13), [30, -12, 2], atol=.2), at("ball_l", 13)
         assert np.allclose(at("pelvis", 10), [12, 0, 84], atol=.2), at("pelvis", 10)
@@ -649,7 +759,7 @@ if __name__ == "__main__":
     ap.add_argument("--stepped", action="store_true", help="build only: blocking pass, hold each pose with no in-betweens")
     ap.add_argument("--loop", action="store_true", help="check only: the clip is meant to cycle")
     ap.add_argument("--weapon", help="check only: hand:length_cm, e.g. r:90 (only for clips made by 'build')")
-    ap.add_argument("--fps", type=int, default=30, help="check only: rate to sample at")
+    ap.add_argument("--fps", type=int, help="check only: rate to sample at (default: 30, or the rate of a .bvh)")
     a = ap.parse_args()
     if a.cmd == "selftest":
         selftest()
