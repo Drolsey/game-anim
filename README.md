@@ -61,3 +61,7 @@ python scripts/motion.py selftest
 ```
 
 The file format is in [references/clip-format.md](references/clip-format.md). The timing figures and their sources are in [references/playbook.md](references/playbook.md).
+
+## License
+
+[MIT](LICENSE)
