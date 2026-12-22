@@ -9,7 +9,7 @@ python <plugin>/scripts/motion.py build clip.json -o out --stepped  # blocking p
 
 It writes `<name>.glb` (skeleton with Unreal mannequin bone names, simple box body), `<name>.gif`, `<name>_sheet.png` (each key pose from the side, front 3/4 and game camera, then a close-up of each hand), and prints measurements and problems. The character is always 180 cm tall; retargeting handles other sizes.
 
-Working examples: eleven [strikes](strikes.md#eleven-strikes-to-start-from) with fists or a one-handed sword, [greatsword_heavy.json](examples/greatsword_heavy.json) (two-handed player attack), [ogre_slam.json](examples/ogre_slam.json) (enemy attack with a long warning), and the loops [walk.json](examples/walk.json) and [idle.json](examples/idle.json). Start from the closest one instead of an empty file. Read [strikes.md](strikes.md) before any attack, and [joints.md](joints.md) before posing arms.
+Working examples: eleven [strikes](strikes.md#eleven-strikes-to-start-from) with fists or a one-handed sword, a [combo](examples/combo.json) of three punches, [greatsword_heavy.json](examples/greatsword_heavy.json) (two-handed player attack), [ogre_slam.json](examples/ogre_slam.json) (enemy attack with a long warning), and the loops [walk.json](examples/walk.json) and [idle.json](examples/idle.json). Start from the closest one instead of an empty file. Read [strikes.md](strikes.md) before any attack, and [joints.md](joints.md) before posing arms.
 
 ## File
 
@@ -24,7 +24,7 @@ Working examples: eleven [strikes](strikes.md#eleven-strikes-to-start-from) with
 - `weapon` is optional. `length` is only drawn in the preview. `offhand` locks the other hand to the grip, that many cm below the main hand, so leave it out for one-handed weapons and do not key that hand when it is set.
 - `hands` is optional and is about empty hands: one of the [hand poses](joints.md#fingers) for both, or one for each as above. Left out, hands are fists in an unarmed clip with a `hit_start`, and relaxed otherwise. A hand on a weapon grips it.
 - `life` is optional: `ready` is a fighter on their toes, `calm` a person who breathes and shifts their weight, `none` your keys and nothing else. Left out, it is `ready` with a weapon, a `hit_start` or fists, and `calm` otherwise.
-- `events` are any names. `hit_start` and `hit_end` are checked against the swing.
+- `events` are any names. `hit_start` and `hit_end` are checked against the swing. In a clip with several hits, call them `hit1_start`, `hit1_end`, `hit2_start` and so on.
 - A key lists **only the controls that change there**. Each control has its own timeline, which is how you offset parts: key the hips at frame 10 and the hand at frame 13.
 - Two entries may share a frame, when controls need different easing.
 - A control you never key stays in a relaxed standing pose. One you stop keying holds its last value.

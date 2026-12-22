@@ -1,6 +1,6 @@
 # How to make a hit land
 
-Read this page before any attack. A hit looks soft when the arm does it alone, when it opens at an even pace, or when it stops short of the target. Contents: [What a hard hit measures](#what-a-hard-hit-measures) · [The five poses](#the-five-poses) · [The step](#the-step) · [Eleven strikes](#eleven-strikes-to-start-from) · [Weapons and heavy hits](#weapons-and-heavy-hits) · [What the game adds](#what-the-game-adds) · [Messages](#messages)
+Read this page before any attack. A hit looks soft when the arm does it alone, when it opens at an even pace, or when it stops short of the target. Contents: [What a hard hit measures](#what-a-hard-hit-measures) · [The five poses](#the-five-poses) · [The step](#the-step) · [Eleven strikes](#eleven-strikes-to-start-from) · [Combos](#combos) · [Weapons and heavy hits](#weapons-and-heavy-hits) · [What the game adds](#what-the-game-adds) · [Messages](#messages)
 
 ## What a hard hit measures
 
@@ -79,6 +79,26 @@ Each one is a finished clip, free of problems and checked on a mannequin. **Copy
 | [Thrust](examples/thrust.json) | 77, 75 | 42, -20 | 80, -40 | 8, 30 | `[-14, 25, -8]` `[9, 48, -18]` `[70, 10, -6]` | The point faces the target all the way, and the free arm opens behind |
 
 To mirror a strike, swap `l` and `r` and change the sign of every *right* number, `tilt` and `turn`.
+
+## Combos
+
+[combo.json](examples/combo.json) is a jab, a cross and a lead hook in 1.5 seconds. It is one move instead of three, for these reasons:
+
+- **Each hit winds up the next.** When a jab lands, the chest is turned 80 degrees to the right, and that is the load of a cross. So never go back to the guard in between. Go from the follow-through straight to the next load.
+
+  | After one of these | The body is wound up for |
+  |---|---|
+  | Jab, lead hook, backhand cut | Cross, rear hook, uppercut, body shot, overhand, slash, thrust |
+  | Cross, rear hook, uppercut, body shot, overhand, slash, thrust | Jab, lead hook, backhand cut |
+
+- **Hits are 7-8 frames apart:** 4-5 from a hit to the next load, then the usual 3 to the hit. Shorten the first part if you must, never the second.
+- **The arms swap places.** The fist that landed comes home while the other one loads, so no arm ever waits.
+- **The feet keep going.** The jab steps, the cross stands and pushes off its back foot, the hook steps again. Three big steps in a row would look like fencing.
+- **The last hit is the biggest:** the lowest load, the widest swing and the longest settle. Hits of equal size look like a machine.
+
+Name the windows `hit1_start`, `hit1_end`, `hit2_start` and so on, and every hit is measured by itself.
+
+For one hit per button press, cut the clip just after each follow-through, at frames 8 and 15 here, and make the parts sections of one montage. When the next press does not come, play the way back to the guard from the single strike instead.
 
 ## Weapons and heavy hits
 

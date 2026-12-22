@@ -63,6 +63,7 @@ What feel words mean:
 
 **Step 2. Copy the closest example** from the `examples` folder to a new file, then change its numbers. Do not write the file from nothing.
 - `jab.json`, `cross_punch.json`, `lead_hook.json`, `rear_hook.json`, `uppercut.json`, `body_shot.json`, `overhand.json`: punches. Use `cross_punch.json` for a kick or anything else with empty hands
+- `combo.json`: three punches in a row, each one winding up the next
 - `shove.json`: push with both hands
 - `slash.json`, `backhand.json`, `thrust.json`: one-handed sword, cut from the right, cut from the left, stab
 - `greatsword_heavy.json`: heavy attack with a two-handed weapon
@@ -101,7 +102,7 @@ Positions are `[forward, right, up]` in cm. Left side is negative right.
 - A key lists only what changes at that frame.
 - `weapon.offhand` locks the second hand to the handle. Keep it for a two-handed weapon. **Remove it for a one-handed weapon**, then pose the free hand yourself.
 - `ease` is `smooth`, `accelerate` (into a hit), `settle` (after a hit), `linear` or `hold`. It sets how the body moves from this key to the next. `settle` starts at full speed, so use it only on the hit key.
-- `events` holds `hit_start`, `hit_end` and `cancel`. The hit window is 2 frames or longer. `cancel` comes after `hit_end`.
+- `events` holds `hit_start`, `hit_end` and `cancel`. For several hits: `hit1_start`, `hit1_end`, `hit2_start`, `hit2_end`. The hit window is 2 frames or longer. `cancel` comes after `hit_end`.
 - For a loop, the last key is the first key plus the distance travelled.
 
 **Step 3. Build it.** Run in a terminal, from this folder:

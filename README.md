@@ -2,7 +2,7 @@
 
 A Claude Code plugin for making game animations with more control. It works the way a game animator does: work out what the move should *feel* like, turn that into frames, weight and key poses, then build it and measure the result.
 
-![Stick-figure preview of a cross punch from three sides, with a close-up of each hand turning over](docs/cross_punch.gif)
+![Stick-figure preview of a jab, cross and hook from three sides, with a close-up of each hand](docs/combo.gif)
 
 | Greatsword heavy attack | Ogre slam with a long warning |
 |---|---|
@@ -38,9 +38,9 @@ Each hand has all its fingers and eight poses to open and close between: fist, g
 
 ## Hits that land
 
-A strike is built the way captured ones work: the hips drive first, the hand stays back until the last moment, then everything arrives together with the arm nearly straight. There are eleven finished strikes to start from (jab, cross, hooks, uppercut, body shot, overhand, shove, slash, backhand and thrust), all in [references/strikes.md](references/strikes.md) with the numbers behind them.
+A strike is built the way captured ones work: the hips drive first, the hand stays back until the last moment, then everything arrives together with the arm nearly straight. There are eleven finished strikes to start from (jab, cross, hooks, uppercut, body shot, overhand, shove, slash, backhand and thrust) and a combo where every hit winds up the next. They are all in [references/strikes.md](references/strikes.md) with the numbers behind them.
 
-Every attack is compared with those numbers, and one that lands softly is called out with the reason: too slow, arm too bent, or the body not behind it.
+Every hit is compared with those numbers, and one that lands softly is called out with the reason: too slow, arm too bent, or the body not behind it.
 
 ## Install
 
@@ -75,7 +75,7 @@ Tested:
 
 - Building and measuring clips. The `.glb` files pass the Khronos validator, and in Blender 5.3 every bone lands where the script put it.
 - The joint and hit checks: 20 motion-captured strikes pass all of them, and each fault is noticed when it is put into a good clip.
-- The eleven strikes, the loops, the hand poses and the poses in the joint guide, on a mannequin.
+- The eleven strikes, the combo, the loops, the hand poses and the poses in the joint guide, on a mannequin.
 - What the body does by itself: strikes rebuilt from a few of their own poses came closer to the captured ones than with version 1.4.
 - Reading four real Kimodo `.bvh` exports.
 - `create`, `prompt` and `audit` in fresh Claude Code sessions, with version 1.2. The Llama version was followed by a small Claude model, not by Llama itself.
