@@ -34,10 +34,10 @@ Tell the user your reading in two or three lines before building: the feeling, t
 
 ## 3. Build it in passes
 
-For the `motion.py` route, read `${CLAUDE_PLUGIN_ROOT}/references/clip-format.md`, `references/joints.md` and the closest example in `references/examples/`. Work in `animations/<clip name>/` in the project (or the current folder): `brief.md`, `clip.json`, and the output.
+For the `motion.py` route, read `${CLAUDE_PLUGIN_ROOT}/references/clip-format.md`, `references/joints.md` and the closest example in `references/examples/`. **For any attack, read `references/strikes.md` first and start from the closest of its eleven strikes.** Change the copy to fit the brief; a strike written from nothing usually comes out soft. Work in `animations/<clip name>/` in the project (or the current folder): `brief.md`, `clip.json`, and the output.
 
-1. **Block.** Write the key poses and build with `--stepped`. **Open the sheet image and look at it.** Judge the poses as an animator would: can you name the action from the outline, in the game camera row for the player's character or the front 3/4 row for an enemy? Is the weight over the right foot? Is the contact pose the strongest? In the two hand rows, does each palm face the way a person's would, and does it change between the guard and the contact? Fix poses now, before any smoothing.
-2. **Spline.** Build normally. Clear everything under PROBLEMS, and look at the sheet again. Check that the order of force and the hit window match the brief.
+1. **Block.** Write the key poses and build with `--stepped`. **Open the sheet image and look at it.** Judge the poses as an animator would: can you name the action from the outline, in the game camera row for the player's character or the front 3/4 row for an enemy? Is the weight over the right foot? Is the contact pose the strongest? In a strike the arm is long there and the chest has turned past square. In the two hand rows, does each palm face the way a person's would, and does it change between the guard and the contact? Fix poses now, before any smoothing.
+2. **Spline.** Build normally. Clear everything under PROBLEMS, and look at the sheet again. Check that the hit window matches the brief. For a strike, compare the line that starts with `the hit:` with the ranges behind it: a clean clip can still land softly.
 3. **Polish.** Add the offsets, the overshoot, the moving hold, and a little wrist in the load and just after the contact. Then re-read the "Feel" line: does each feel word show up in what was built? A clip can pass every measurement and still be dull.
 
 Three to five builds is normal. If a problem survives that, say so instead of hiding it.
@@ -52,6 +52,7 @@ Show the preview: use `SendUserFile` with the `.gif` if you have it, otherwise l
 - A small table of phases with frames and ms, and the events with their times.
 - How to put it in their engine, only the steps they need (`references/unreal.md`), or what you already did there through the connection and read back.
 - What you assumed, as things they can change in a word ("say *faster wind-up* or *more lean*").
+- For an attack: the freeze on the hit, the camera shake, the sound and the reaction of the one who is hit happen in the game, not in the clip. Offer to help set those up, because they are half of the impact.
 - What this is: hand-keyed body motion on a plain skeleton, good for gameplay timing and as a base. Fingers, face and cloth are not in it, and it has not been tried in their game.
 
 ## Changing it later

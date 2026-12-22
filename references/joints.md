@@ -1,6 +1,6 @@
 # Hands, wrists, elbows and shoulders
 
-Stiff clips usually fail in the arms: the hand travels but keeps one angle, the shoulder stays bolted to the chest, and everything stops at once. Read this page before posing a strike, a swing or a reach. Contents: [How an arm works](#how-an-arm-works) · [What to set](#what-to-set-and-what-to-leave) · [Empty-hand poses](#empty-hand-poses) · [Weapon poses](#weapon-poses) · [Nothing stops together](#nothing-stops-together) · [Look at the hands](#look-at-the-hands) · [Messages](#messages)
+Stiff clips usually fail in the arms: the hand travels but keeps one angle, the shoulder stays bolted to the chest, and everything stops at once. Read this page before posing a strike, a swing or a reach. For how hard a strike lands, read [strikes.md](strikes.md) as well. Contents: [How an arm works](#how-an-arm-works) · [What to set](#what-to-set-and-what-to-leave) · [Empty-hand poses](#empty-hand-poses) · [Weapon poses](#weapon-poses) · [Nothing stops together](#nothing-stops-together) · [Look at the hands](#look-at-the-hands) · [Messages](#messages)
 
 ## How an arm works
 
@@ -36,16 +36,16 @@ Built with the script and checked on a mannequin. The left foot is ahead, the hi
 | Pose | Chest `turn` | Hand | Palm | Elbow |
 |---|---|---|---|---|
 | Guard | 40 | right `[6, 28, 7]`, left `[37, -13, 5]` | `in` | |
-| Jab | 65 | left `[67, -4, 8]` | `[0, 0.4, -1]` | |
-| Cross | -50 | right `[66, 5, 7]` | `[0, -0.4, -1]` | |
-| Lead hook | 50 | left `[48, 2, 8]` | `in` | `[-0.3, -1, 0.1]` |
-| Rear hook | -45 | right `[46, -4, 8]` | `in` | `[-0.3, 1, 0.1]` |
-| Uppercut | -40 | right `[42, 3, 12]` | `back` | `[-0.2, 0.3, -1]` |
-| Body shot | -48 | right `[58, 4, -26]` | `[0, -0.6, -1]` | |
+| Jab lands | 80 | left `[70, -5, 8]` | `[0, 0.3, -1]` | |
+| Cross lands | -36 | right `[70, 10, 6]` | `[0, -0.3, -1]` | |
+| Lead hook lands | 68 | left `[66, -4, 8]` | `in` | `[-0.3, -1, 0.1]` |
+| Rear hook lands | -44 | right `[64, 6, 6]` | `in` | `[-0.3, 1, 0.1]` |
+| Uppercut lands | -48 | right `[63, 2, 11]` | `back` | |
+| Body shot lands | -36 | right `[68, 10, -8]` | `[0, -0.3, -1]` | |
 | Hammer fist, raised | 40 | right `[-6, 26, 38]` | `in` | `[0.4, 1, 0]` |
-| Hammer fist, lands | -30 | right `[48, 6, -8]` | `in` | `[-0.2, 0.5, -1]` |
+| Hammer fist, lands | -30 | right `[58, 8, -8]` | `in` | `[-0.2, 0.5, -1]` |
 | High block | 10 | left `[26, -2, 20]` | `forward` | `[0.3, -1, -0.3]` |
-| Push, or "stop" | 0 | right `[54, 16, -4]`, left `[54, -16, -4]` | `forward` | |
+| Push, or "stop" | 0 | right `[60, 13, 0]`, left `[60, -13, 0]` | `forward` | |
 | Carry a tray | 0 | right `[34, 22, -22]`, left `[34, -22, -22]` | `up` | |
 
 **Hands do not turn with the chest, so turn them yourself.** This is the usual reason for an elbow that sticks out. A fist belongs in front of its own shoulder. If the chest turns and the numbers stay, the fist ends up in front of the breastbone. The same right guard hand, for different turns of the chest:
@@ -60,19 +60,19 @@ For any hand *a* ahead of the chest and *b* to its right, with the chest turned 
 
 - A handle crosses the palm, so a blade leans away from the forearm, to the thumb side: 45-65 degrees is comfortable. At full stretch the wrist and the grip bring that down to about 20, never to 0.
 - **Place the hand so that the forearm helps.** To level a blade, reach forward and keep the hand lower than the elbow. A raised hand with the elbow under it holds a blade up, not forward.
-- When a cut lands, the arm is almost straight and the blade still points 10-30 degrees above level. The tip drops afterwards, as the hands come down.
+- When a cut lands, the arm is almost straight and the blade is still 10-30 degrees above level, a little behind the hand. The tip passes the hand and drops afterwards.
 - The edge leads a fast cut by itself.
 
 | One-handed pose | Chest `turn` | `hand_r` | `blade_r` |
 |---|---|---|---|
 | Ready | 25 | `[30, 22, -20]` | `[0.6, -0.25, 0.75]` |
-| Wind-up, right side | 50 | `[-6, 40, 22]` | `[-0.55, 0.3, 0.75]` |
-| Cut lands | -25 | `[54, 4, -10]` | `[0.85, -0.3, 0.42]` |
-| Cut finishes, low left | -45 | `[32, -24, -30]` | `[0.35, -0.85, -0.35]` |
-| Wind-up, left side | -45 | `[26, -24, 4]` | `[-0.3, -0.55, 0.8]` |
-| Backhand lands | 15 | `[50, 16, -12]` | `[0.8, 0.25, 0.5]` |
-| Backhand finishes | 45 | `[22, 46, -20]` | `[0.35, 0.9, -0.1]` |
-| Thrust | -50 | `[70, 4, -8]` | `[1, -0.1, 0.1]` |
+| Wind-up, right side | 84 | `[-22, 32, 20]` | `[-0.75, 0.1, 0.65]` |
+| Cut lands | -32 | `[66, 10, -6]` | `[0.85, 0.4, 0.15]` |
+| Cut finishes, low left | -78 | `[26, -42, -27]` | `[0.1, -0.95, -0.2]` |
+| Wind-up, left side | -68 | `[4, -34, 6]` | `[-0.6, -0.5, 0.6]` |
+| Backhand lands | 8 | `[52, 20, -4]` | `[0.85, -0.2, 0.4]` |
+| Backhand finishes | 58 | `[4, 56, -4]` | `[0.1, 0.95, 0.3]` |
+| Thrust lands | -40 | `[70, 10, -6]` | `[1, -0.2, 0.15]` |
 | Block overhead | 5 | `[30, 22, 22]` | `[0.15, -1, -0.15]` |
 | Resting on the shoulder | 20 | `[16, 26, -14]` | `[-0.55, 0.1, 0.85]` |
 
@@ -80,10 +80,10 @@ For two hands on one handle, start from [greatsword_heavy.json](examples/greatsw
 
 ## Nothing stops together
 
-- When the body changes direction, the hips turn round first, the chest 1-2 frames later, then the striking hand, and the free hand and head last. The same goes for settling.
+- When the body changes direction or settles, the hips go first, the chest 1-2 frames later, and the hands and the head last.
+- In a strike they still set off one after another, but they **arrive together**, on the hit. That shared moment reads as impact.
 - **Let the hips scoop.** Keep them sinking or drifting sideways while they reverse. They carry the chest, head and legs, so hips that stop dead stop the whole body, whatever the arms do.
-- The free hand pulls back, and its key comes 1-2 frames after the contact.
-- One shared stop at the contact is fine. It reads as impact.
+- The free hand pulls back, and may arrive 1-2 frames after the hit. Keep it 40 cm or more from its own shoulder, or tucked at the chin with the elbow down. In between, the elbow sticks out like a wing.
 
 [cross_punch.json](examples/cross_punch.json) does all of this.
 
@@ -107,6 +107,7 @@ The two bottom rows of the sheet show each hand, large, from the front 3/4 view.
 | WELDED WRIST | Aim the palm at two or more poses, differently |
 | LOCKED SHOULDER | Only in clips made elsewhere: turn the shoulder bone (clavicle) with the reach |
 | ELBOW FLIPS | Keep the hand 15 cm or more from its shoulder, or key the elbow around that frame |
+| ELBOW STICKS OUT | Move that hand 40 cm or more from its own shoulder, or aim its palm so that the elbow can drop |
 | ROBOT STOPS | See [Nothing stops together](#nothing-stops-together) |
 
 In a clip made elsewhere, the first repair for a broken or spinning wrist is to move the turn from the hand bone to the forearm bone.

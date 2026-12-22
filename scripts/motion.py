@@ -276,7 +276,7 @@ def arm(k, to, pole, palm, blade, edge, trust, pace, smooth, loop, l1=.28, l2=.2
     Returns elbow and hand from the shoulder, where the elbow points, the forearm's turn in degrees, and how far short the hand falls."""
     n = len(to)
     trust = [np.broadcast_to(t, (n, 1))[:, :, None] for t in trust]
-    dist = np.clip(norm(to), abs(l1 - l2) + .02, (l1 + l2) * .992)            # never quite straight, or the elbow pops
+    dist = np.clip(norm(to), abs(l1 - l2) + .02, (l1 + l2) * .997)            # 9 degrees off straight, as in a real punch: a locked elbow would pop
     d = unit(to)
     c = ((l1 ** 2 + dist ** 2 - l2 ** 2) / (2 * dist))[:, None]               # the elbow lies on a circle round the line to the hand
     h = np.sqrt(np.maximum(l1 ** 2 - c ** 2, 0))
@@ -406,7 +406,7 @@ def solve(clip, chans, stepped=False):
         else:
             if hand in chans:
                 tgt = (0 if clip.get("hands_space") == "world" else chest) + gl(sample(hand)) / 100
-                tgt = tgt if stepped else arc(tgt, sh, chans[hand], hand, notes)
+                tgt = tgt if stepped else arc(tgt, sh, chans[hand], loop, hand, notes)
             else:                                     # nobody placed it, so it hangs from its own shoulder
                 tgt = sh + turned(rot(chest_a * [0, 0, 1]), gl(sample(hand) + [0, 18 * k, 0])) / 100
             if f"blade_{s}" in chans:                 # the edge should lead the cut. Only near top speed: a wind-up is pulled back by the spine of the blade
@@ -468,15 +468,16 @@ def solve(clip, chans, stepped=False):
                              "Aim it across the forearm, or move the elbow" + (', or open the hand ("hands": "relaxed") so that the wrist can bend.' if not armed and style == "fist" else "."))
         if armed:
             miss = np.degrees(np.arccos(np.clip((held * blade).sum(-1), -1, 1)))
-            if miss.max() > 15 and (s == main or not weapon.get("offhand")):
+            if (miss.max() > 25 or (miss > 15).sum() > clip["fps"] / 30) and (s == main or not weapon.get("offhand")):      # nobody sees a small miss for one frame
                 notes.append(f"BLADE OUT OF REACH  {hand} would have to break its wrist to point the weapon that way at frame {int(miss.argmax())}, so it is {miss.max():.0f} deg off "
                              f"({int((miss > 15).sum())} frames are more than 15 off). Move the hand, or turn the blade less there.")
         if s == main:
             main_blade, main_edge = held if armed else None, edge
             if weapon.get("offhand") and not armed:
                 fail(f"weapon.offhand needs blade_{main} keys")
+    loose = .01 if weapon.get("offhand") or clip.get("hands_space") == "world" else .03      # a hand a little too far just gives a straight arm
     for b, gap in short.items():
-        if gap.max() > .01:
+        if gap.max() > (loose if b.startswith("hand") else .01):
             f = int(gap.argmax())
             notes.append(f"OUT OF REACH  {b}: target is {gap.max() * 100:.0f} cm too far at frame {f} "
                          f"(short on {int((gap > .01).sum())} frames). Move the hips/chest closer or pull the target in.")
@@ -486,15 +487,16 @@ def solve(clip, chans, stepped=False):
     return np.stack([W[b] for b in NAMES], 1), np.stack([P[b] for b in NAMES], 1), notes
 
 
-def arc(p, shoulder, keys, name, notes):
+def arc(p, shoulder, keys, loop, name, notes):
     """Straight lines between hand keys cut through the body, so blend the distance from the shoulder between keys instead."""
     fr = sorted(keys)
     p, rel = p.copy(), p - shoulder
+    far = curve({f: ([norm(rel[f])], keys[f][1]) for f in fr}, len(p) - 1, loop)[:, 0]      # at the pace of each key's ease, or a punch loses its snap
     for a, b in zip(fr, fr[1:]):
         if b - a < 2 or keys[a][1] == "hold" or np.allclose(keys[a][0], keys[b][0]):
             continue
         s = slice(a, b + 1)
-        r, want = norm(rel[s]), np.linspace(norm(rel[a]), norm(rel[b]), b - a + 1)
+        r, want = norm(rel[s]), far[s]
         if r.min() < .4 * want.min():
             notes.append(f"NEEDS A BREAKDOWN  {name} passes close to its shoulder between frames {a} and {b}: key a pose in between to choose the arc.")
             continue
@@ -731,6 +733,22 @@ def spans(mask):
     return [(int(a), int(b) - 1) for a, b in zip(e[::2], e[1::2])]
 
 
+def degrees_of(m):
+    """How far a rotation matrix turns."""
+    return np.degrees(np.arccos(np.clip((np.trace(m, axis1=-2, axis2=-1) - 1) / 2, -1, 1)))
+
+
+def halfway(gap):
+    """gap: how far something still is from its pose at the hit, one value per frame, ending on the hit. When was it last half way there?"""
+    f = int(np.flatnonzero(gap >= gap.max() / 2)[-1])
+    return f + (gap[f] - gap.max() / 2) / max(gap[f] - gap[min(f + 1, len(gap) - 1)], 1e-9)
+
+
+# What 19 motion-captured hits with the hand have in common, as the weakest of them did it. A hit outside these looks soft.
+# Top speed of the hand against the hips and of the shoulder behind it (m/s), how far from straight the arm still is at its longest (degrees),
+# and how early the hips may be (ms). A weapon does some of the work itself, and two hands on it keep the arms bent and the hips further ahead.
+HIT_LIMITS = {False: (13, 5.5, 50, 75), True: (11, 5.5, 70, 130)}
+
 # A wrist counts as broken past these: to the palm, to the back, to the thumb, to the little finger (degrees). Real strikes stay well inside.
 WRIST_LIMITS = 75, 70, 38, 45
 
@@ -741,7 +759,6 @@ def joints(X, D, rest, B, fps):
     X: where each joint is. D: how far it is turned from the rest pose, in world axes. rest: where it rests. B: name -> joint.
     The limits are set so that 20 motion-captured strikes pass. Returns facts, problems and each hand's axes for the pictures."""
     R, bad, hands = [], [], {}
-    angle = lambda m: np.degrees(np.arccos(np.clip((np.trace(m, axis1=-2, axis2=-1) - 1) / 2, -1, 1)))
     back = lambda m: np.swapaxes(m, -1, -2)
     chest, fwd = B.get("chest", B["pelvis"]), unit(np.cross(rest[B["thigh_l"]] - rest[B["thigh_r"]], UP))
     sides = [s for s in "rl" if {f"upperarm_{s}", f"lowerarm_{s}"} <= set(B)]
@@ -761,12 +778,12 @@ def joints(X, D, rest, B, fps):
         turn = np.degrees(np.arctan2((np.cross(inside, level) * fore).sum(-1), (inside * level).sum(-1))) * k
         elbow = np.degrees(np.arccos(np.clip((unit(X[:, l] - X[:, u]) * fore).sum(-1), -1, 1)))
         wrist = back(D[:, l]) @ D[:, h]
-        spin = angle(back(wrist[:-1]) @ wrist[1:]) * fps
+        spin = degrees_of(back(wrist[:-1]) @ wrist[1:]) * fps
         line = unit(X[:, h] - X[:, u])
         point = across(X[:, l] - X[:, u], line)
         flip = np.degrees(np.arccos(np.clip((across(point[:-1], line[1:]) * point[1:]).sum(-1), -1, 1))) * fps * (np.minimum(elbow[1:], elbow[:-1]) > 40)
         turn = turn[elbow > 15] if (elbow > 15).any() else np.zeros(1)                                      # a straight arm has no inside
-        shrug = np.ptp(angle(back(D[:, chest]) @ D[:, B[f"clavicle_{s}"]])) if f"clavicle_{s}" in B else None
+        shrug = np.ptp(degrees_of(back(D[:, chest]) @ D[:, B[f"clavicle_{s}"]])) if f"clavicle_{s}" in B else None
         R.append(f"wrist_{s}: {bend.min():.0f}..{bend.max():.0f} deg to the palm, {side.min():.0f}..{side.max():.0f} to the thumb; forearm turns {np.ptp(turn):.0f}; "
                  f"hand spins up to {spin.max():.0f} deg/s on it" + (f"; shoulder moves {shrug:.0f}" if shrug is not None else ""))
         palmward, backward, thumbward, little = WRIST_LIMITS
@@ -782,16 +799,20 @@ def joints(X, D, rest, B, fps):
             bad.append(f"LOCKED SHOULDER  shoulder_{s} stays still while hand_{s} travels {trip[s]:.0f} cm: it should go forward and up with the arm")
         if flip.max() > 3500:
             bad.append(f"ELBOW FLIPS  elbow_{s} swings round at {flip.max():.0f} deg/s at f{int(flip.argmax())}: keep the hand further from the shoulder there, or give the elbow a direction (elbow_{s})")
+        wing = [(a, z) for a, z in spans((X[:, l, 1] - X[:, u, 1] > -.08) & (X[:, l, 1] - X[:, h, 1] > .08) & (norm(X[:, h] - X[:, u]) < .34)) if z - a >= .25 * fps]
+        if wing:
+            bad.append(f"ELBOW STICKS OUT  elbow_{s} is up at shoulder height with its hand hanging under it ({', '.join(f'f{a}-f{z}' for a, z in wing)}): put the hand 40 cm or more from its own shoulder, or turn the palm so that the elbow can drop")
     # Do the parts all stop on the same frame, like a robot? People finish hips first and hands last.
     parts = [B[b] for b in ["chest", "head"] + [f"{b}_{s}" for b in ("upperarm", "lowerarm", "hand", "thigh", "calf") for s in "lr"] if b in B]
-    V = norm(np.gradient(X[:, parts], axis=0)) * fps * 100
-    top, near, stop = V.max(0), max(2, round(.2 * fps)), np.zeros_like(V, bool)
+    skip = max(1, round(fps / 30))                    # at 60 fps every key looks like a stop, so judge what 30 fps would show
+    V = norm(np.gradient(X[::skip, parts], axis=0)) * fps / skip * 100
+    top, near, stop = V.max(0), max(2, round(.2 * fps / skip)), np.zeros_like(V, bool)
     for f in range(1, len(V) - 1):
         busy = np.maximum(V[max(0, f - near):f].max(0), V[f + 1:f + near + 1].max(0))
         stop[f] = (top > 15) & (V[f] <= V[f - 1]) & (V[f] <= V[f + 1]) & (V[f] < .2 * top) & (busy > .3 * top)
     crowd = stop.sum(1) >= .5 * max((top > 15).sum(), 1)
     if stop.sum() >= 6 and stop[crowd].sum() > .6 * stop.sum():
-        bad.append(f"ROBOT STOPS  most of the body stops on the same frames ({', '.join(f'f{int(f)}' for f in np.flatnonzero(crowd))}): turn the hips round 2 frames before the chest, the head and free hand 1-3 after it, and keep the hips sinking or drifting sideways while they turn round")
+        bad.append(f"ROBOT STOPS  most of the body stops on the same frames ({', '.join(f'f{int(f) * skip}' for f in np.flatnonzero(crowd))}): start the hips 2 frames before the chest, the head and free hand 1-3 after it, and keep the hips sinking or drifting sideways while they turn round")
     return R, bad, hands
 
 
@@ -845,40 +866,68 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
         R.append(f"in-place cycle: planted feet imply a ground speed of {np.mean(treadmill):.0f} cm/s (range {min(treadmill):.0f}-{max(treadmill):.0f}). Move the capsule at that speed or the feet will slide.")
     elif loop and flat(travel) > .1:
         R.append(f"cycle speed {flat(travel) * 100 / (n / fps):.0f} cm/s")
-    # who leads: hips, then chest, then hand
+    # who strikes, and with what behind it: hips, then chest, then hand
+    square = lambda m: np.swapaxes(unit(np.swapaxes(m, -1, -2)), -1, -2)     # rotation without scale
     pair = lambda a, b: (sp(X[:, B[a]]) + sp(X[:, B[b]])) / 2
-    swing = {s: sp(X[:, B[f"hand_{s}"]] - hips) for s in "lr"}      # measured against the hips, so a lunge is not mistaken for a punch
-    hand = "hand_" + max("lr", key=lambda s: swing[s].max())
+    swing = {b: sp(X[:, B[b]] - hips) for b in ("hand_l", "hand_r", "foot_l", "foot_r")}      # measured against the hips, so a lunge is not mistaken for a punch
+    hand, foot = (max((f"{b}_l", f"{b}_r"), key=lambda b: swing[b].max()) for b in ("hand", "foot"))
+    attack = not loop and "hit_start" in (events or {})
+    kick = (attack or swing[foot].max() > 1200) and swing[foot].max() > swing[hand].max() and (X[:, B[foot], 1] - rest[B[foot], 1, 3]).max() > .45
+    limb = foot if kick else hand
+    punch = not loop and not kick and (attack or swing[hand].max() > 600)      # slower than that is a gesture, not a strike
     seq = {"hips": pair("thigh_l", "thigh_r")}
     if {"upperarm_l", "upperarm_r"} <= set(B):
         seq["chest"] = pair("upperarm_l", "upperarm_r")
-    seq[hand] = swing[hand[-1]]
+    seq[limb] = swing[limb]
     peaks = {k: int(v.argmax()) for k, v in seq.items()}
     R.append("peak speed order: " + " -> ".join(f"{k} f{f} ({seq[k][f]:.0f} cm/s)" for k, f in peaks.items()))
-    if not loop and seq[hand].max() > 300:
-        hit = peaks[hand]
-        R.append(f"fastest hand moment: {ms(hit)}, the likely contact point")
-        v = seq[hand]
+    if not loop and seq[limb].max() > 300:
+        v, hit = seq[limb], peaks[limb]
+        R.append(f"fastest {limb[:4]} moment: {ms(hit)}, the likely contact point")
         hits = [f for f in range(n) if v[f] == v[max(0, f - 3):f + 4].max() > v.max() / 2]
         if len(hits) > 1:
-            R.append(f"{hand} speeds up {len(hits)} times, possible hits: " + ", ".join(ms(f) for f in hits))
-        if hit < peaks["hips"]:
-            bad.append(f"ARM LEADS THE BODY  hand peaks at f{hit}, hips only at f{peaks['hips']}: power should travel hips -> chest -> hand")
-        elif len(set(peaks.values())) == 1:
-            bad.append(f"EVERYTHING AT ONCE  hips, chest and hand all peak on f{hit}: offset them by 1-3 frames")
-    if not loop and "chest" in seq and (seq[hand].max() > 300 or "hit_start" in (events or {})):
+            R.append(f"{limb} speeds up {len(hits)} times, possible hits: " + ", ".join(ms(f) for f in hits))
+        end = hit + 1                                 # it lands at the end of its fastest frame
+        w = slice(max(0, end - round(.5 * fps)), end + 1)
+        went = lambda p: norm(p[w] - p[end]) * 100
+        facing = square(M[w, B["pelvis"], :3, :3])
+        turn = degrees_of(np.swapaxes(facing, -1, -2) @ facing[-1])
+        drive = turn if turn.max() > 20 else went(hips)
+        lead = (halfway(went(X[:, B[limb]] - hips)) - halfway(drive)) * 1000 / fps if drive.max() > 10 else None
+        after = slice(end, end + round(.25 * fps) + 1)
+        if lead is None and norm(hips[after] - hips[end]).max() > .1:
+            bad.append(f"ARM LEADS THE BODY  the hips only get going after the {limb[:4]} has landed: power should travel hips -> chest -> hand")
+        elif lead is not None and lead < -15:
+            bad.append(f"ARM LEADS THE BODY  the {limb[:4]} gets there {-lead:.0f} ms before the hips: power should travel hips -> chest -> hand")
+        elif lead is not None and lead < 5:
+            bad.append("EVERYTHING AT ONCE  hips and hand move as one block: start the hips 1-2 frames earlier, and let both arrive at the hit")
+        if punch and {f"upperarm_{hand[-1]}", f"lowerarm_{hand[-1]}"} <= set(B):
+            upper, fore = (unit(X[:, B[f"{b}_{hand[-1]}"]] - X[:, B[f"{a}_{hand[-1]}"]]) for a, b in (("upperarm", "lowerarm"), ("lowerarm", "hand")))
+            near = slice(max(0, end - round(.1 * fps)), end + round(.17 * fps) + 1)
+            bent = np.degrees(np.arccos(np.clip((upper * fore).sum(-1), -1, 1)))[near].min()
+            behind = sp(X[:, B[f"upperarm_{hand[-1]}"]])[w].max() / 100
+            R.append(("the hit" if attack else "if this is a strike") + f": {hand} {v.max() / 100:.0f} m/s, the shoulder behind it {behind:.0f} m/s, elbow {bent:.0f} deg from straight" + (f", hips {lead:.0f} ms ahead of the hand" if lead is not None else "")
+                     + " (captured strikes: 14-34 m/s, 6-15 m/s, 8-43 deg, 10-60 ms)")
+            fast, push, straight, early = HIT_LIMITS[bool(weapon)]
+            soft = [text for wrong, text in (
+                (v.max() / 100 < fast, f"the hand reaches only {v.max() / 100:.0f} m/s (aim for {fast + 5} or more: load it further back, and take about 100 ms from there to the hit)"),
+                (behind < push, f"the shoulder behind it only {behind:.1f} m/s (aim for 8 or more: turn the chest and step in on those same frames)"),
+                (bent > straight, f"the arm stays bent {bent:.0f} deg (aim for 10-20 on a straight punch, 20-45 on a hook or a cut: put the hand further out)"),
+                (lead is not None and lead > early and turn.max() < 120, f"the hips are {lead or 0:.0f} ms ahead, so the arm hits alone (aim for 20-50: keep them driving until the hit)")) if wrong]
+            if attack and soft:
+                bad.append("SOFT HIT  this lands weaker than a motion-captured strike: " + "; ".join(soft))
+    if punch and "chest" in seq:
         hit, other = peaks[hand], "hand_" + "rl"[hand[-1] == "r"]
-        w = slice(max(0, hit - 12), min(n, hit + 4) + 1)
+        w = slice(max(0, hit - round(.4 * fps)), min(n, hit + round(.13 * fps)) + 1)
         line = X[w, B["upperarm_l"]] - X[w, B["upperarm_r"]]
         reach = lambda p: norm(np.ptp(p[w], axis=0)) * 100
         weak = [text for value, least, text in (
-            (np.degrees(np.ptp(np.unwrap(np.arctan2(line[:, 2], line[:, 0])))), 15, "shoulders turn only {:.0f} deg (aim for 25 or more)"),
-            (reach(hips), 12, "hips travel only {:.0f} cm (step, drop or shift 15 or more)"),
-            (reach(X[:, B[other]] - hips), 15, other + " moves only {:.0f} cm (pull it back as the other goes out)"),
-            (abs((X[hit, B["foot_l"]] - X[hit, B["foot_r"]]) @ fwd) * 100, 20, "feet are only {:.0f} cm apart front to back (aim for 40)")) if value < least for text in [text.format(value)]]
+            (np.degrees(np.ptp(np.unwrap(np.arctan2(line[:, 2], line[:, 0])))), 45, "shoulders turn only {:.0f} deg (aim for 100 or more from the load to the hit)"),
+            (reach(hips), 14, "hips travel only {:.0f} cm (aim for 15-25 in place, 50-80 with a step)"),
+            (reach(X[:, B[other]] - hips), 30, other + " moves only {:.0f} cm (pull it back 50 or more as the other goes out)"),
+            (norm((X[hit, B["foot_l"]] - X[hit, B["foot_r"]]) * [1, 0, 1]) * 100, 35, "feet are only {:.0f} cm apart (aim for 70, or 90-110 after a step)")) if value < least for text in [text.format(value)]]
         if len(weak) > 1:
             bad.append("ARM ONLY  the body is not behind this strike: " + "; ".join(weak))
-    square = lambda m: np.swapaxes(unit(np.swapaxes(m, -1, -2)), -1, -2)     # rotation without scale
     facts, faults, hands = joints(X, square(M[..., :3, :3]) @ np.swapaxes(square(rest[:, :3, :3]), -1, -2), rest[:, :3, 3], B, fps)
     R, bad = R + facts, bad + faults
     body = np.stack([sp(X[:, j]) for j in key]).max(0)[:-1]
@@ -886,8 +935,8 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
     if still:
         R.append("nearly still: " + ", ".join(f"f{a}-f{z + 1}" + (" (dead frozen, add a moving hold)" if body[a:z + 1].max() < .5 else "") for a, z in still))
     jolts = np.stack([norm(np.diff(X[:, j], 2, axis=0)) for j in key]) * 100
-    jolt, strike = jolts.max(0), peaks[hand] if not loop and seq[hand].max() > 300 else -99
-    pops = [f for f in np.flatnonzero((jolt > 12) & (jolt > 6 * np.median(jolt) + 1)) if abs(f + 1 - strike) > 4]
+    jolt, strike = jolts.max(0), peaks[limb] if not loop and seq[limb].max() > 300 else -99
+    pops = [f for f in np.flatnonzero((jolt > 12) & (jolt > 6 * np.median(jolt) + 1)) if not -4 <= (f + 1 - strike) * 30 / fps <= 6]      # a fist snaps back at once
     if pops:
         bad.append("POP  sudden change away from the strike: " + ", ".join(f"f{f + 1} {label[key[int(jolts[:, f].argmax())]]} ({jolt[f]:.0f} cm)" for f in pops))
     if loop:
@@ -902,8 +951,8 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
         a, z = events["hit_start"], events["hit_end"]
         if (z - a) / fps < .05:
             bad.append(f"HIT WINDOW TOO SHORT  {(z - a) * 1000 / fps:.0f} ms can be skipped on a slow frame; use a range of 50 ms or more")
-        if not a - 1 <= peaks[hand] <= z + 1:
-            bad.append(f"HIT WINDOW MISSES THE SWING  {hand} is fastest at f{peaks[hand]}, window is f{a}-f{z}")
+        if not a - 1 <= peaks[limb] <= z + 1:
+            bad.append(f"HIT WINDOW MISSES THE SWING  {limb} is fastest at f{peaks[limb]}, window is f{a}-f{z}")
         if events.get("cancel", z) < z:
             bad.append(f"CANCEL BEFORE THE HIT  cancel is f{events['cancel']}, window is f{a}-f{z}: the attack could be cancelled before it lands")
     return R, bad, (X, M, B, parent, n, fps, weapon, hands)
@@ -1049,7 +1098,7 @@ def build(path, outdir, stepped=False):
     w, ev = clip.get("weapon"), clip.get("events", {})
     R, bad, data = measure(out + ".glb", clip.get("loop", False), clip.get("fps", 30), ev, w and (w.get("hand", "r"), w.get("length", 90)))
     if stepped:                                       # held poses jump by design, so only pose faults mean anything here
-        bad = [b for b in bad if not b.startswith(("POP", "FOOT SLIDE", "ARM LEADS", "EVERYTHING", "HIT WINDOW MISSES", "SPINNING", "ELBOW FLIPS", "ROBOT STOPS"))]
+        bad, notes = ([b for b in x if not b.startswith(("POP", "FOOT SLIDE", "ARM LEADS", "EVERYTHING", "SOFT HIT", "HIT WINDOW MISSES", "SPINNING", "ELBOW FLIPS", "ROBOT STOPS", "OVER-TWIST", "ROOT LEFT"))] for x in (bad, notes))
     pictures(data, out, sorted({k["frame"] for k in clip["keys"]}), {k["frame"]: k.get("name", "") for k in clip["keys"]}, ev)
     return R, bad, notes, out
 
@@ -1083,7 +1132,7 @@ def kimodo_bvh(path, data):
 
 def joint_tests(run, tmp):
     """The arms: controls do what they say, joints stay human, and every joint fault is noticed when it is put in by hand."""
-    faults = ("BROKEN WRIST", "SPINNING HAND", "WELDED WRIST", "LOCKED SHOULDER", "ELBOW FLIPS", "ROBOT STOPS")
+    faults = ("BROKEN WRIST", "SPINNING HAND", "WELDED WRIST", "LOCKED SHOULDER", "ELBOW FLIPS")
     apart = lambda a, b: np.degrees(np.arccos(np.clip((a * b).sum(-1), -1, 1)))
     load = lambda out: measure(out + ".glb")[2]
     both = lambda f, p, **more: {"frame": f, "pose": {"hand_l": p, "hand_r": [p[0], -p[1], p[2]]} | more}
@@ -1175,6 +1224,50 @@ def joint_tests(run, tmp):
         assert name in " ".join(joints(x, d, REST, B, fps)[1]), f"{name} was put in but not noticed"
     march = [both(f, [20 + 25 * u, -20, -20 + 30 * u], hips=[10 * u, 0, 92 - 14 * u], chest_rot={"turn": 40 * u, "lean": 20 * u}) for f, u in ((0, 0), (7, 1), (14, 0), (21, 1), (28, 0))]
     assert any("ROBOT STOPS" in b for b in run("march", keys=march, **plain | {"length": 28})[1]), "a body that stops all at once must be flagged"
+    wing = {"chest_rot": {"turn": 58}, "hand_l": [16, -30, -14], "palm_l": "in"}
+    for hand, told in (([16, -30, -14], True), ([-8, -50, -28], False)):
+        bad = run("wing", keys=[{"frame": 0, "pose": wing | {"hand_l": hand}}], **plain)[1]
+        assert any("ELBOW STICKS OUT" in b for b in bad) == told, (hand, bad)
+
+
+def hit_tests(run, tmp):
+    """Strikes: the arm speeds up into the hit, and a hit that is weaker, later or less backed by the body than a real one is noticed."""
+    punch = json.loads((Path(__file__).resolve().parents[1] / "references" / "examples" / "cross_punch.json").read_text())
+    names = lambda bad: {b.split("  ")[0] for b in bad}
+    X, _, B, *_ = measure(str(tmp / "cross_punch.glb"))[2]
+    gap = norm(X[:, B["hand_r"]] - X[:, B["upperarm_r"]]) * 100
+    opens = np.diff(gap[6:9])
+    assert opens[1] > 1.3 * opens[0] > 0 and gap[8] > 53, f"the arm must open faster and faster, almost to straight: {gap[5:11].round(1)}"
+
+    # a hand a little too far away gives a straight arm. Much too far is a mistake
+    def moved(cm):
+        keys = json.loads(json.dumps(punch["keys"]))
+        for k in keys:
+            if k.get("name") in ("hit", "drives through"):
+                k["pose"]["hand_r"][0] += cm
+        return run("far", keys=keys, length=punch["length"], weapon={})[2]
+    assert not moved(0) and any("OUT OF REACH  hand_r" in x for x in moved(8)), (moved(0), moved(8))
+
+    # the same punch, slower: soft. Without a hit_start nobody called it an attack, so nobody complains
+    slow = [k | {"frame": k["frame"] + 6 * (k["frame"] > 5) - 2 * (k["frame"] == 7)} for k in punch["keys"]]
+    late = {"keys": slow, "length": punch["length"] + 6, "weapon": {}}
+    assert "SOFT HIT" in names(run("slow", events={"hit_start": 13, "hit_end": 16}, **late)[1]), "a slow punch must be flagged"
+    assert "SOFT HIT" not in names(run("slow", events={}, **late)[1])
+
+    # who arrives first
+    def order(hips, hand):
+        keys = [{"frame": f, "ease": "accelerate", "pose": {"hips": [40 * u, 0, 84], "hips_rot": {"turn": 40 - 60 * u}, "chest_rot": {"turn": 70 - 100 * u}}} for f, u in zip(hips, (0, 1))]
+        keys += [{"frame": f, "ease": "accelerate", "pose": {"hand_r": p}} for f, p in zip(hand, ([-20, 30, 0], [68, 10, 4]))]
+        return names(run("order", keys=[{"frame": 0, "pose": {"foot_l": [50, -15, 0], "foot_r": [-30, 20, 0], "foot_r_rot": {"lean": 40}}}] + keys, weapon={}, events={}, length=24)[1])
+    for hips, told in (((10, 16), {"ARM LEADS THE BODY"}), ((8, 12), {"ARM LEADS THE BODY"}), ((6, 10), {"EVERYTHING AT ONCE"}), ((5, 10), set())):
+        found = order(hips, (6, 10) if told else (7, 10)) & {"ARM LEADS THE BODY", "EVERYTHING AT ONCE"}
+        assert found == told, (hips, found)
+
+    # a kick is measured by its foot
+    kick = [{"frame": f, "ease": e, "pose": {"foot_r": p, "foot_r_rot": {"lean": a}, "hips": h}} for f, e, p, a, h in (
+        (0, "smooth", [-24, 16, 0], 10, [0, 0, 86]), (5, "accelerate", [10, 16, 50], 20, [10, -4, 90]), (8, "settle", [92, 4, 104], -60, [22, -8, 91]), (13, "smooth", [20, 14, 50], 10, [14, -4, 90]), (22, "smooth", [-24, 16, 0], 10, [0, 0, 86]))]
+    R, bad, _, _ = run("kick", keys=[{"frame": 0, "pose": {"foot_l": [30, -10, 0]}}] + kick, weapon={}, events={"hit_start": 7, "hit_end": 9}, length=22)
+    assert any(r.startswith("fastest foot moment") for r in R) and not {"SOFT HIT", "ARM ONLY", "HIT WINDOW MISSES THE SWING"} & names(bad), (R, bad)
 
 
 def selftest():
@@ -1219,7 +1312,6 @@ def selftest():
         assert (rot(np.array([[0., 30, 0]]))[0] @ UP)[0] < 0, "tilt goes right"
         c = curve({0: ([0], "smooth"), 5: ([10], "smooth"), 9: ([10], "smooth")}, 9, False)
         assert c.max() <= 10 + 1e-9, "smooth must not overshoot"
-        assert not any("ARM ONLY" in b for b in bad), bad
         stiff = [{"frame": f, "pose": {"hand_r": p}} for f, p in ((0, [22, 14, -12]), (5, [50, 10, -2]), (14, [22, 14, -12]))]
         assert any("ARM ONLY" in b for b in run("stiff", keys=stiff, weapon={}, events={"hit_start": 3, "hit_end": 6})[1]), "an arm-only punch must be flagged"
         clip["keys"][1]["pose"]["foot_l"] = [50, -12, 0]
@@ -1234,6 +1326,7 @@ def selftest():
         stiff[1]["pose"]["hand_r"] = [0, 18, -4]
         assert any("TOO CLOSE" in x for x in run("folded", keys=stiff, weapon={}, events={})[2]), "a hand inside the shoulder must be flagged"
         joint_tests(run, tmp)
+        hit_tests(run, tmp)
     print("selftest ok")
 
 

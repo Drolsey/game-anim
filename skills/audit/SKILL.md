@@ -8,7 +8,7 @@ argument-hint: "[file, video or description]"
 
 Find what stops this animation from doing its job, and say exactly how to fix it. A useful note names the frame, the body part, the cause and the change. "Needs more weight" is not a note.
 
-Shared files are in `${CLAUDE_PLUGIN_ROOT}` (two folders above this file). Read `references/playbook.md`, `references/joints.md` for hands and arms, and `references/brief.md` for the feel dictionary.
+Shared files are in `${CLAUDE_PLUGIN_ROOT}` (two folders above this file). Read `references/playbook.md`, `references/strikes.md` for any attack, `references/joints.md` for hands and arms, and `references/brief.md` for the feel dictionary.
 
 ## 1. Know what it is for
 
@@ -39,7 +39,7 @@ Earlier faults matter more. There is no use polishing overlap on a move that ans
 1. **Purpose.** Does it say what it should? Does each word of the brief show?
 2. **Response and timing.** First visible change, startup, active, recovery, cancel point, against the playbook's table for its job.
 3. **Readability.** Silhouette at the key pose from where the player really sees it: from behind for their own character, from the front for an enemy. Wind-up unlike other moves. Is the strongest pose the important one?
-4. **Weight and body mechanics.** Order of force from the ground up, hips, balance, contacts, opposition, how it stops.
+4. **Weight and body mechanics.** Order of force from the ground up, hips, balance, contacts, opposition, how it stops. For an attack, does the hit land hard? The line `if this is a strike:` gives the speed of the hand and of the shoulder behind it, how straight the arm gets and how far the hips are ahead, next to the ranges of captured strikes. The script does not judge them for a bare file, so compare them yourself with `references/strikes.md`. No such line means that the hand never passed 6 m/s, far too slow for a strike.
 5. **Joints.** Does the forearm turn between the poses, or does the hand keep one angle? Does the shoulder go with the reach? Do the wrists bend a little, and never spin or break? Clips that feel stiff often fail here, and it is hard to see from a distance, so look at the hand rows. `references/joints.md` has the questions and the ranges of real strikes.
 6. **Spacing and polish.** Arcs, offsets, holds, settle, pops, left-right mirroring.
 7. **Fitting the game.** Loop seam, start and end poses, root motion against capsule, blend lengths, notify states, hit window coverage, frame-rate independence.
@@ -51,9 +51,9 @@ Lead with the verdict in one or two sentences: does it work, and what is the one
 Then the findings, most important first, usually three to seven:
 
 > **1. The hit has no weight** (f12-f16, must fix)
-> *See:* hand and hips reach top speed on the same frame, and the hips stay at 88 cm throughout.
-> *Why it matters:* the arm looks like it swings alone, so a heavy weapon reads as a toy.
-> *Fix:* bring the hips forward 3 frames earlier and drop them 10 cm by f16. Keep the contact pose 2 frames longer.
+> *See:* the hands reach 9 m/s where captured strikes reach 14 or more, the elbow stays bent 60 degrees, and the hips stop moving 92 ms before the hands land.
+> *Why it matters:* the arm swings alone, so a heavy weapon reads as a toy.
+> *Fix:* let the hips drive on until f16 instead of stopping at f13, keep the hands back until f15, and place them 12 cm further forward at the hit.
 
 Grade each as **must fix** (breaks the job), **should fix** (visible to players) or **polish**.
 
