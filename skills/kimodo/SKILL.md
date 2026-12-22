@@ -45,6 +45,7 @@ Run it on every sample, **open each sheet**, and recommend one. Say why in a lin
 
 - **ROOT LEFT BEHIND** is normal here. Kimodo keeps the `Root` bone still and puts all travel on the hips. Step 3 deals with it.
 - **FOOT SLIDE, POP, THROUGH THE FLOOR** are real faults. Try another sample or seed before repairing by hand.
+- **BROKEN WRIST, SPINNING HAND** are real faults too, and the usual ones in Kimodo clips: three of the four exports this check was tried on had them. Look at the hand rows of every sample and prefer the one with clean wrists. To repair one, move the turn from the hand bone to the forearm bone in Blender.
 - **possible hits** lists where the hand speeds up. Match each to a strike on the sheet; a wind-up can also be fast. Set the hit window about one frame either side, 50 ms or more.
 
 Give the result as edit notes: which frames to keep, what to speed up or hold to meet the brief, the hit windows, the cancel point and the footsteps. These are times in the **original** file; give the times after trimming too if anything is cut.

@@ -62,7 +62,8 @@ What feel words mean:
 | tired | Chest lean 10-20. Slow rise, fast drop |
 
 **Step 2. Copy the closest example** from the `examples` folder to a new file, then change its numbers. Do not write the file from nothing.
-- `greatsword_heavy.json`: player attack with a step
+- `cross_punch.json`: punch, kick or anything with empty hands
+- `greatsword_heavy.json`: player attack with a weapon and a step
 - `ogre_slam.json`: enemy attack with a long warning
 - `walk.json`: loop
 
@@ -74,11 +75,25 @@ Positions are `[forward, right, up]` in cm. Left side is negative right.
 | `hips_rot`, `chest_rot`, `head_rot` | `lean` forward, `tilt` right, `turn` right, in degrees | -50 to 50 |
 | `foot_l`, `foot_r` | Ball of the foot in the world. Up 0 is on the ground | Same numbers at two keys means it stays planted |
 | `foot_l_rot`, `foot_r_rot` | `lean` 35 lifts the heel | |
-| `hand_l`, `hand_r` | Hand, measured from the middle of the shoulders | guard `[28, 14, -15]`, overhead `[5, 14, 35]`, hanging `[4, 26, -52]`. Stay within 50 of the shoulder |
+| `hand_l`, `hand_r` | Hand, measured from the middle of the shoulders | guard `[22, 18, 5]`, overhead `[5, 14, 35]`, hanging `[4, 26, -52]`. Stay within 50 of the shoulder |
+| `palm_l`, `palm_r` | Where the palm of an empty hand faces | `"in"` (to the other hand), `"down"`, `"up"`, `"back"` (to yourself), `"forward"`, `"out"` |
 | `blade_r` | Direction the weapon points | `[1, 0, 0]` is forward |
+| `wrist_r` | Bends an empty hand a little: `{"bend": 10}` to the palm, `-10` to the back | -10 to 15 |
+| `elbow_r` | Direction the elbow points | Leave it out. For a hook use `[-0.3, 1, 0.1]`, then `null` at the next key |
 | `root` | Ground position of the character | Moves with the hips |
 
 - **An attack uses the whole body.** Keep the foot and hip keys from the example and scale them down for a light move. Do not delete them. One foot is 40 cm or more ahead, the chest turns 25 degrees or more into the hit, and the free hand pulls back as the other goes out.
+- **Hands do not turn with the chest.** When the chest turns, move the guard hand too. For a chest turned 40 to the right, guard is right `[6, 28, 7]` and left `[37, -13, 5]`.
+- **Turn the palms, or the arms look stiff.** Give an empty hand a different palm in the guard and at the hit:
+
+| Pose | Right palm | Left palm |
+|---|---|---|
+| Guard | `"in"` | `"in"` |
+| Straight punch, at the hit | `[0, -0.4, -1]` | `[0, 0.4, -1]` |
+| Hook, at the hit | `"in"`, with `elbow_r` `[-0.3, 1, 0.1]` | `"in"`, with `elbow_l` `[-0.3, -1, 0.1]` |
+| Uppercut, at the hit | `"back"` | `"back"` |
+| Block with an open hand | `"forward"` | `"forward"` |
+
 - A key lists only what changes at that frame.
 - `weapon.offhand` locks the second hand to the handle. Keep it for a two-handed weapon. **Remove it for a one-handed weapon**, then pose the free hand yourself.
 - `ease` is `smooth`, `accelerate` (into a hit), `settle` (after a hit), `linear` or `hold`. It sets how the body moves from this key to the next. `settle` starts at full speed, so use it only on the hit key.
@@ -106,6 +121,13 @@ It needs Python with numpy and Pillow. If you have no terminal tool, give the us
 | HIT WINDOW TOO SHORT | Make `hit_end` at least 2 frames after `hit_start` |
 | CANCEL BEFORE THE HIT | Move `cancel` to a frame after `hit_end` |
 | TOO CLOSE | Move that hand 15 cm or more from its shoulder. The shoulders are at `[0, 18, 0]` right and `[0, -18, 0]` left |
+| BLADE OUT OF REACH | Move that hand further forward and lower, or turn `blade_r` less at that frame |
+| PALM OUT OF REACH | Choose another palm from the table above |
+| BROKEN WRIST | Make the numbers in `wrist_r` or `wrist_l` smaller. If there are none, move that hand |
+| SPINNING HAND | Put more frames between the two palm keys around that frame |
+| WELDED WRIST | Give that hand a different palm at two keys |
+| ELBOW FLIPS | Move that hand 15 cm or more from its shoulder at that frame |
+| ROBOT STOPS | At the listed frames, move the hips key 2 frames earlier and the free hand and head keys 2 frames later. Lower the hips 2-3 cm there |
 | POP | Fix TOO CLOSE first. Then look at the key before that frame: if it says `accelerate` and nothing is hit there, change it to `settle`. If the key at that frame says `settle` and is not the hit, change it to `smooth`. If it stays, add a key for that body part halfway between the keys around that frame |
 | THROUGH THE FLOOR | Set that foot's up value to 0 or more |
 | OVER-TWIST | Turn the hips the same way as the chest, at least a third as far |

@@ -25,7 +25,7 @@ Translate feel words into settings. Combine rows when several words apply. Where
 | heavy, weighty, powerful | Hips move first and drop, the object lags, the body has to catch itself | Longer wind-up; hips 2-4 frames ahead of the hand; hips drop 8-15 cm at impact; slow settle of 8 or more frames; swing starts slow and ends fast |
 | light, quick, nimble | Small wind-up, weight on the toes, little settling | Short startup; hips drop under 5 cm; parts offset by 1 frame; recover in under 8 frames |
 | snappy, crisp, punchy | Strong held poses with very few frames between them | 2-4 frames from wind-up to contact; hold the contact pose 2-3 frames; no even spacing |
-| smooth, fluid, graceful | Curved paths, no full stops, each part finishes after the last | Arcs on every hand path; offsets of 2-4 frames; long ease-out; no holds |
+| smooth, fluid, graceful | Curved paths, no full stops, each part finishes after the last | Arcs on every hand path; palms that turn over on the way; offsets of 2-4 frames; long ease-out; no holds |
 | brutal, savage, feral | Over-commits, loses balance, uses the whole torso | Chest lean 30-45 degrees; overshoot then stumble; head leads toward the target; uneven rhythm |
 | precise, disciplined, elite | No wasted motion, stable head, returns to the exact guard | Head level through the action; narrow paths; clean stop; symmetrical recovery |
 | cocky, playful | Relaxed shoulders, extra flourish after the work is done | Flourish only in the cancelable recovery; weight on one hip; head tilt |
@@ -33,7 +33,7 @@ Translate feel words into settings. Combine rows when several words apply. Where
 | scared, cautious | Weight stays back, limbs stay close, eyes lead | Hips behind the feet; hands within 30 cm of the chest; head turns 3-5 frames before the body |
 | menacing, dominant | Slow, level and unhurried, then suddenly fast | Long still hold before the action; level head; big contrast between slow and fast |
 | floaty (usually a complaint) | Even spacing, no contact, no weight change | Cut frames around contact; accelerate into it; drop the hips on landing |
-| stiff, robotic (complaint) | All parts start and stop together; left mirrors right | Offset hips, chest, head and hands; break the symmetry; add settle |
+| stiff, robotic (complaint) | The hands keep one angle, all parts start and stop together, left mirrors right | Look at the arms first ([joints.md](joints.md)): aim the palms so that the forearms turn, and let the wrists give. Then offset hips, chest, head and hands, keep the hips moving while they turn round, break the symmetry and add settle |
 | sluggish (complaint) | Nothing visible happens after the press | Move the first visible change to frame 1-2; cut startup; add an earlier cancel |
 
 A word that is not here: ask what the *hips, spacing and settle* would do for that feeling, then write it the same way.
@@ -54,7 +54,7 @@ Keep it to about one screen. Leave out lines that do not apply.
 |---|---|---|---|
 
 **Key poses**
-| Frame | Pose | Hips and weight | Feet | Hands / weapon | Head / eyes |
+| Frame | Pose | Hips and weight | Feet | Hands (place, palm) / weapon | Head / eyes |
 |---|---|---|---|---|---|
 
 **Order of force:** <e.g. back foot, hips, chest, arm, blade>

@@ -1,6 +1,6 @@
 ---
 name: audit
-description: Review a game animation like a lead animator and give ranked, specific fixes. Accepts a .glb, .fbx or .bvh file, a video, GIF, screenshots or sprite sheet, an Unreal montage or asset, animation code, frame data, or just a description. Measures foot sliding, loop seams, pops, who leads the motion and hit window timing when there is a file. Use when the user asks to audit, review, critique, check or improve an animation, or says one feels floaty, stiff, slow, weak, robotic or "off", even if they do not ask for a review.
+description: Review a game animation like a lead animator and give ranked, specific fixes. Accepts a .glb, .fbx or .bvh file, a video, GIF, screenshots or sprite sheet, an Unreal montage or asset, animation code, frame data, or just a description. Measures foot sliding, loop seams, pops, wrists, elbows and shoulders, who leads the motion and hit window timing when there is a file. Use when the user asks to audit, review, critique, check or improve an animation, or says one feels floaty, stiff, slow, weak, robotic or "off", or that the wrists or joints look wrong, even if they do not ask for a review.
 argument-hint: "[file, video or description]"
 ---
 
@@ -8,7 +8,7 @@ argument-hint: "[file, video or description]"
 
 Find what stops this animation from doing its job, and say exactly how to fix it. A useful note names the frame, the body part, the cause and the change. "Needs more weight" is not a note.
 
-Shared files are in `${CLAUDE_PLUGIN_ROOT}` (two folders above this file). Read `references/playbook.md`, and `references/brief.md` for the feel dictionary.
+Shared files are in `${CLAUDE_PLUGIN_ROOT}` (two folders above this file). Read `references/playbook.md`, `references/joints.md` for hands and arms, and `references/brief.md` for the feel dictionary.
 
 ## 1. Know what it is for
 
@@ -18,7 +18,7 @@ An animation is only wrong compared with its purpose. Look for a `brief.md` besi
 
 | You have | Do this |
 |---|---|
-| `.glb`, `.bvh` | `python ${CLAUDE_PLUGIN_ROOT}/scripts/motion.py check <file> -o <temp folder>` (add `--loop` for cycles), then open the sheet image |
+| `.glb`, `.bvh` | `python ${CLAUDE_PLUGIN_ROOT}/scripts/motion.py check <file> -o <temp folder>` (add `--loop` for cycles), then open the sheet image. Its last two rows are close-ups of the hands |
 | `.fbx`, or a `.bvh` the script refuses | Convert to `.glb` with Blender, or ask for a `.glb` export from Unreal. Commands are in `references/unreal.md` |
 | Video | If ffmpeg is available: `ffmpeg -i clip.mp4 -vf "fps=15,scale=320:-1,tile=6x4" sheet_%02d.png`, then read the images. For a fast strike, use `fps=30` on that stretch. If not, ask for a GIF or screenshots of the key moments |
 | GIF, images, sprite sheet | Read them. Pull GIF frames with Pillow, and use the frame durations for timing |
@@ -40,8 +40,9 @@ Earlier faults matter more. There is no use polishing overlap on a move that ans
 2. **Response and timing.** First visible change, startup, active, recovery, cancel point, against the playbook's table for its job.
 3. **Readability.** Silhouette at the key pose from where the player really sees it: from behind for their own character, from the front for an enemy. Wind-up unlike other moves. Is the strongest pose the important one?
 4. **Weight and body mechanics.** Order of force from the ground up, hips, balance, contacts, opposition, how it stops.
-5. **Spacing and polish.** Arcs, offsets, holds, settle, pops, left-right mirroring.
-6. **Fitting the game.** Loop seam, start and end poses, root motion against capsule, blend lengths, notify states, hit window coverage, frame-rate independence.
+5. **Joints.** Does the forearm turn between the poses, or does the hand keep one angle? Does the shoulder go with the reach? Do the wrists bend a little, and never spin or break? Clips that feel stiff often fail here, and it is hard to see from a distance, so look at the hand rows. `references/joints.md` has the questions and the ranges of real strikes.
+6. **Spacing and polish.** Arcs, offsets, holds, settle, pops, left-right mirroring.
+7. **Fitting the game.** Loop seam, start and end poses, root motion against capsule, blend lengths, notify states, hit window coverage, frame-rate independence.
 
 ## 4. Report
 

@@ -73,6 +73,7 @@ Idle loops run 60-150 frames. Breathing lifts the chest 1-2 cm and the hips less
 ## Body mechanics
 
 - **Force travels from the ground up:** foot pushes, hips turn, chest follows, shoulder, elbow, hand, then the weapon tip. Each link peaks 1-3 frames after the one before.
+- **An arm is a chain as well.** The shoulder goes with the reach, the elbow leads, the forearm turns the palm over on the way, and the wrist gives a little at the end. [joints.md](joints.md) has the poses and the numbers.
 - **Balance:** standing still, the hips sit over the feet. Off balance means a step or a fall is coming.
 - **Every step is a caught fall.** Lowest point just after contact, highest as the legs pass or push off.
 - **Opposition:** shoulders turn against hips in a walk or run.
