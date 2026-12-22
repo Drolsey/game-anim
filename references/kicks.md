@@ -102,5 +102,6 @@ The other half of the impact happens in the game: see [What the game adds](strik
 | OFF BALANCE | Move the hips over the standing foot, or step closer in the load |
 | KNEE TWIST | Turn the standing foot with the hips (`foot_l_rot`) |
 | KNEE FOLDS TOO FAR | The foot is too close to its own hip. Move it away by as many cm as it says |
+| KNEE JUMPS | The foot passes so close to its own hip that the knee is thrown round. Add a key at the frame it names and take the foot under the hip there, 30 cm or more away |
 | BROKEN ANKLE | The foot is in the air without an `ankle_r` key |
 | OUT OF REACH foot_r | More than 3 cm too far. Pull the target in, or bring the hips closer |

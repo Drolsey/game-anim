@@ -132,7 +132,7 @@ The two bottom rows of the sheet show each hand, large, from the front 3/4 view.
 | ELBOW STICKS OUT | Move that hand 40 cm or more from its own shoulder, or aim its palm so that the elbow can drop |
 | ROBOT STOPS | See [Nothing stops together](#nothing-stops-together) |
 | LEVEL SHOULDERS | Leave `tilt` out of `chest_rot`, or give it: the striking shoulder up in the load, down at the hit and after it |
-| BROKEN ANKLE, KNEE TWIST, KNEE FOLDS TOO FAR | See [kicks](kicks.md#messages). They can come up in any move that lifts a foot or turns the hips a lot |
+| BROKEN ANKLE, KNEE TWIST, KNEE FOLDS TOO FAR, KNEE JUMPS | See [kicks](kicks.md#messages). They can come up in any move that lifts a foot or turns the hips a lot |
 
 In a clip made elsewhere, the first repair for a broken or spinning wrist is to move the turn from the hand bone to the forearm bone.
 

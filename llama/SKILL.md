@@ -130,6 +130,7 @@ It needs Python with numpy and Pillow. If you have no terminal tool, give the us
 | LEG ONLY | Change each thing it names: turn the hips and the standing foot, lean the chest, swing the arms |
 | KNEE TWIST | Give the standing foot the same change of `turn` as the hips, in `foot_l_rot` or `foot_r_rot` |
 | KNEE FOLDS TOO FAR | Move that foot away from its hip by the cm it names |
+| KNEE JUMPS | Add a key at the frame it names. Give that foot an `up` that is 50 lower than the `up` of the hips |
 | OFF BALANCE | Move the hips over the standing foot at the hit |
 | BROKEN ANKLE | Add `ankle_r` (or `ankle_l`) at the keys where that foot is in the air |
 | HIT WINDOW MISSES THE SWING | Move `hit_start` and `hit_end` so the fastest hand frame is between them |

@@ -1092,6 +1092,9 @@ TURN_LIMITS = 100, 140
 # And an ankle: toes pointed, toes pulled up, sole turned in or out. In 53 captured strikes and kicks only one clip goes further.
 ANKLE_LIMITS = 85, 62, 66
 
+# And how far a knee may run ahead of both its hip and its ankle in a thirtieth of a second (cm). In 52 captured strikes and kicks it is 11 at most.
+KNEE_LIMIT = 16
+
 
 def joints(X, D, rest, B, fps, held=()):
     """What positions cannot show: how far wrists bend, how forearms turn, whether shoulders help, whether elbows flip.
@@ -1153,6 +1156,7 @@ def joints(X, D, rest, B, fps, held=()):
         wing = [(a, z) for a, z in spans((X[:, l, 1] - X[:, u, 1] > -.08) & (X[:, l, 1] - X[:, h, 1] > .08) & (norm(X[:, h] - X[:, u]) < .34)) if z - a >= .25 * fps]
         if wing:
             bad.append(f"ELBOW STICKS OUT  elbow_{s} is up at shoulder height with its hand hanging under it ({', '.join(f'f{a}-f{z}' for a, z in wing)}): put the hand 40 cm or more from its own shoulder, or turn the palm so that the elbow can drop")
+    skip = max(1, round(fps / 30))                    # judge what 30 fps would show: at 60 every key looks like a stop, and at 120 a fast knee like a jump
     for s in "lr":
         if {f"calf_{s}", f"foot_{s}"} <= set(B):
             leg = [X[:, B[f"{b}_{s}"]] for b in ("thigh", "calf", "foot")]
@@ -1171,9 +1175,15 @@ def joints(X, D, rest, B, fps, held=()):
                 f = int(over.argmax())
                 bad.append(f"BROKEN ANKLE  foot_{s} is bent {max(abs(bend[f]), roll[f]):.0f} deg on its shin at f{f}, further than an ankle goes, for {int((over > 0).sum())} frames: "
                            f"give it ankle_{s} (\"point\", \"flex\" or \"loose\") while it is in the air, or turn it with the leg (foot_{s}_rot)")
+            step = [norm(np.diff(p[::skip], axis=0)) * 100 * fps / skip / 30 for p in leg]
+            ahead = step[1] - np.maximum(step[0], step[2])
+            if ahead.max() > KNEE_LIMIT and (knee > 158).sum() < 2:                # more room for a knee that folds too far cures this too
+                f, near = int(ahead.argmax()) * skip, norm(leg[2] - leg[0]) * 100
+                f += int(near[f:f + skip + 1].argmin())
+                bad.append(f"KNEE JUMPS  knee_{s} moves {ahead.max():.0f} cm further than its hip and its foot in one frame, at f{f}: "
+                           + (f"foot_{s} is only {near[f]:.0f} cm from its hip there. Take it under the hip, about {30 - near[f]:.0f} cm further away" if near[f] < 29 else "it has to keep pointing the same way there"))
     # Do the parts all stop on the same frame, like a robot? People finish hips first and hands last.
     parts = [B[b] for b in ["chest", "head"] + [f"{b}_{s}" for b in ("upperarm", "lowerarm", "hand", "thigh", "calf") for s in "lr"] if b in B]
-    skip = max(1, round(fps / 30))                    # at 60 fps every key looks like a stop, so judge what 30 fps would show
     V = norm(np.gradient(X[::skip, parts], axis=0)) * fps / skip * 100
     top, near, stop = V.max(0), max(2, round(.2 * fps / skip)), np.zeros_like(V, bool)
     for f in range(1, len(V) - 1):
@@ -1553,7 +1563,7 @@ def build(path, outdir, stepped=False):
     w, ev = clip.get("weapon"), clip.get("events", {})
     R, bad, data = measure(out + ".glb", clip.get("loop", False), clip.get("fps", 30), ev, w and (w.get("hand", "r"), w.get("length", 90)))
     if stepped:                                       # held poses jump by design, so only pose faults mean anything here
-        bad, notes = ([b for b in x if not b.startswith(("POP", "FOOT SLIDE", "ARM LEADS", "EVERYTHING", "SOFT HIT", "HIT WINDOW MISSES", "SPINNING", "ELBOW FLIPS", "ROBOT STOPS", "OVER-TWIST", "ROOT LEFT"))] for x in (bad, notes))
+        bad, notes = ([b for b in x if not b.startswith(("POP", "FOOT SLIDE", "ARM LEADS", "EVERYTHING", "SOFT HIT", "HIT WINDOW MISSES", "SPINNING", "ELBOW FLIPS", "KNEE JUMPS", "ROBOT STOPS", "OVER-TWIST", "ROOT LEFT"))] for x in (bad, notes))
     pictures(data, out, sorted({k["frame"] for k in clip["keys"]}), {k["frame"]: k.get("name", "") for k in clip["keys"]}, ev)
     return R, bad, notes, out
 
@@ -1784,6 +1794,13 @@ def kick_tests(run, tmp):
             pose[k] |= {"hips": [x - 65, y, z - 21], "foot_r": [foot[0] - 65, *foot[1:]]}
     assert "OFF BALANCE" in names(kick("side_kick", behind)[1])
     assert "KNEE FOLDS TOO FAR" in names(kick("side_kick", lambda pose: pose["fold"].update(foot_r=[78, -8, 96]))[1])
+
+    # a foot pulled back right past its own hip throws the knee round, and the advice about it is enough to mend it
+    past = lambda up: kick("side_kick", lambda pose: pose["pulls back"].update(foot_r=[62, 5, up]))[1]
+    thrown = [b for b in past(70) if b.startswith("KNEE")]
+    assert len(thrown) == 1 and thrown[0].startswith("KNEE JUMPS  knee_r") and "cm further away" in thrown[0], thrown
+    assert not any(b.startswith("KNEE") for b in past(70 - float(thrown[0].split(" cm further away")[0].split()[-1])))
+    assert "KNEE JUMPS" not in names(measure(kick("roundhouse")[3] + ".glb", fps=120)[1]), "a fast knee is not a jump, whatever the frame rate"
 
     # an ankle key holds the foot to its shin in the air. On the floor, before its first key and after a null foot_r_rot decides
     def ankle(*keys):
