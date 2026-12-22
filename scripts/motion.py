@@ -733,7 +733,7 @@ def solve(clip, chans, stepped=False):
                                             trust, 99 if stepped else 30 / fps, smooth, loop)
         P[f"lowerarm_{s}"], P[hand] = sh + turned(spine, el), sh + turned(spine, wr)
         a = unit(wr - el)
-        e = -across(sd, a)
+        e = across(-el, a)                            # the inside of the elbow
         thumb = lambda part: np.cos(np.radians(k * roll * part))[:, None] * e + np.sin(np.radians(k * roll * part))[:, None] * np.cross(a, e)
         T = thumb(1)
         N = k * np.cross(a, T)
@@ -1086,6 +1086,9 @@ KICK_LIMITS = 12, 3.5, 45, 25
 # A wrist counts as broken past these: to the palm, to the back, to the thumb, to the little finger (degrees). Real strikes stay well inside.
 WRIST_LIMITS = 75, 70, 38, 45
 
+# And a hand that is turned on its forearm past these: palm down, palm up. People stop near 90, one captured arm reached 133 with the palm up.
+TURN_LIMITS = 100, 140
+
 # And an ankle: toes pointed, toes pulled up, sole turned in or out. In 53 captured strikes and kicks only one clip goes further.
 ANKLE_LIMITS = 85, 62, 66
 
@@ -1124,7 +1127,12 @@ def joints(X, D, rest, B, fps, held=()):
         line = unit(X[:, h] - X[:, u])
         point = across(X[:, l] - X[:, u], line)
         flip = np.degrees(np.arccos(np.clip((across(point[:-1], line[1:]) * point[1:]).sum(-1), -1, 1))) * fps * (np.minimum(elbow[1:], elbow[:-1]) > 40)
-        turn = turn[elbow > 15] if (elbow > 15).any() else np.zeros(1)                                      # a straight arm has no inside
+        far = np.maximum(turn - TURN_LIMITS[0], -turn - TURN_LIMITS[1]) * (elbow > 30)                      # a straight arm has no inside
+        if (far > 0).sum() > 1:
+            f = int(far.argmax())
+            bad.append(f"OVER-TURNED HAND  hand_{s} is turned {abs(turn[f]):.0f} deg on its forearm at f{f}, where people stop near 90, for {int((far > 0).sum())} frames. If it is off all the "
+                       "time, its rest pose did not match when the clip was put on this skeleton. If not, let the elbow go round with it")
+        turn = turn[elbow > 15] if (elbow > 15).any() else np.zeros(1)
         shrug = np.ptp(degrees_of(back(D[:, chest]) @ D[:, B[f"clavicle_{s}"]])) if f"clavicle_{s}" in B else None
         R.append(f"wrist_{s}: {bend.min():.0f}..{bend.max():.0f} deg to the palm, {side.min():.0f}..{side.max():.0f} to the thumb; forearm turns {np.ptp(turn):.0f}; "
                  f"hand spins up to {spin.max():.0f} deg/s on it" + (f"; shoulder moves {shrug:.0f}" if shrug is not None else ""))
@@ -1632,6 +1640,10 @@ def joint_tests(run, tmp):
         notes = run("hook", keys=[{"frame": 0, "pose": hook | {"palm_l": way}}], hands="fist", **plain)[2]
         assert any("PALM OUT OF REACH" in x for x in notes) == told, (way, notes)
 
+    # a hand that comes too close to its shoulder is reported, and stays the right way round
+    _, bad, notes, _ = run("near", keys=[{"frame": f, "pose": {"hand_r": p}} for f, p in ((0, [40, 10, 0]), (10, [7, 18, 3]), (20, [40, 10, 0]))], **plain)
+    assert any("TOO CLOSE" in x for x in notes) and not any("OVER-TURNED" in b for b in bad), (notes, bad)
+
     # a blade nobody could hold that way is reported, and the wrist stays whole
     wild = [{"frame": f, "pose": {"hand_r": [40, 10, 0], "blade_r": b}} for f, b in ((0, [1, 0, 1]), (6, [-1, 1, 0]), (12, [0, 0, -1]), (20, [1, 0, 1]))]
     _, bad, notes, _ = run("wild", keys=wild, **sword)
@@ -1669,6 +1681,15 @@ def joint_tests(run, tmp):
         x, d = X.copy(), D.copy()
         fault(x, d)
         assert name in " ".join(joints(x, d, REST, B, fps)[1]), f"{name} was put in but not noticed"
+
+    # a hand may turn as far as a forearm goes, palm down (more than 0) or up. On an almost straight arm nobody can tell
+    fore, inside, line = hands["r"][0], across(X[:, u] - X[:, l], hands["r"][0]), X[:, h] - X[:, u]
+    straight = X.copy()
+    straight[:, l] = X[:, u] + .52 * line - .01 * across(X[:, l] - X[:, u], line)
+    for x, deg, told in ((X, 95, False), (X, 105, True), (X, -135, False), (X, -145, True), (straight, 0, False)):
+        d, way = D.copy(), np.radians(-deg)
+        d[:, h] = basis(fore, np.cos(way) * inside + np.sin(way) * np.cross(fore, inside)) @ basis(-LEFT, FWD).T
+        assert any("OVER-TURNED HAND" in b for b in joints(x, d, REST, B, fps)[1]) == told, f"a hand turned {deg} deg"
     march = [both(f, [20 + 25 * u, -20, -20 + 30 * u], hips=[10 * u, 0, 92 - 14 * u], chest_rot={"turn": 40 * u, "lean": 20 * u}) for f, u in ((0, 0), (7, 1), (14, 0), (21, 1), (28, 0))]
     assert any("ROBOT STOPS" in b for b in run("march", keys=march, **plain | {"length": 28})[1]), "a body that stops all at once must be flagged"
     wing = {"chest_rot": {"turn": 58}, "hand_l": [16, -30, -14], "palm_l": "in"}

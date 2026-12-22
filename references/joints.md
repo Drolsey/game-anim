@@ -125,6 +125,7 @@ The two bottom rows of the sheet show each hand, large, from the front 3/4 view.
 | PALM OUT OF REACH | The forearm points the way you aimed the palm. Aim it to one side of the forearm, or open the hand |
 | BROKEN WRIST | Turn the forearm or move the hand. In your own clip, aim the palm or take out some `wrist` |
 | SPINNING HAND | Start the turn earlier and spread it over more frames |
+| OVER-TURNED HAND | Only in clips made elsewhere. If it is off all the time, the rest poses did not match when the clip was put on this skeleton: line up the hands there and do it again. If it happens now and then, let the elbow go round with the hand |
 | WELDED WRIST | Aim the palm at two or more poses, differently |
 | LOCKED SHOULDER | Only in clips made elsewhere: turn the shoulder bone (clavicle) with the reach |
 | ELBOW FLIPS | Keep the hand 15 cm or more from its shoulder, or key the elbow around that frame |

@@ -17,6 +17,16 @@ blender -b --python-expr "import bpy; bpy.ops.wm.read_factory_settings(use_empty
 
 Unreal expects FBX 2020.2 (docs).
 
+## Look at the wrists again on your character
+
+A clip can leave here with good wrists and lose them on the way to another skeleton.
+
+1. **Measure the retargeted sequence.** Export it as `.glb` (next section). Run `python scripts/motion.py check file.glb -o out` on it and on the original `.glb`, and compare the two reports. The script knows the mannequin's bone names. If the new one has a fault that the original does not have, such as OVER-TURNED HAND, first match the two rest poses in the IK Retargeter, hands included. Compare the hand rows of the two sheets as well, because a hand that is only 40 degrees off passes every check.
+2. **Twist bones** (`lowerarm_twist_01_l` and its kind) stay at rest in a normal retarget (docs). Clips from this set can live with that, because the forearm bone makes most of the turn itself. The wrist is left with 26 degrees at most in the examples, and 59 in the shove. On the mesh of the UEFN mannequin the skin at the base of the hand then keeps 95% of its area (measured outside Unreal).
+3. **Motion capture** can leave the whole turn to the hand bone, up to 130 degrees, and then the base of the hand is squeezed. Soft skin shows it sooner than a mannequin. There are two cures. Use one of them, not both:
+   - Unreal 5.9 has a retarget op for it, **Twist Chains**, in the experimental plugin `RelativeIKOp`. Put it after FK Chains in the IK Retargeter. It finds the twist bones by name and spreads the turn over them (docs, not tried yet).
+   - Epic's Manny does it while the game runs, with the post-process Animation Blueprint `ABP_Manny_PostProcess` ([forum](https://forums.unrealengine.com/t/manny-twist-bones-how/1906562)). Check what your own character has. In the UEFN mannequin's we found nothing for twist (5.9).
+
 ## Getting a clip out, to audit it
 
 - Unreal: right-click the Animation Sequence > Asset Actions > Export, and choose `.glb`. Keep "Export Vertex Skin Weights" on (docs).

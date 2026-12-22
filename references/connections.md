@@ -69,7 +69,7 @@ Epic ships its own server, the **Unreal MCP** plugin (`ModelContextProtocol`). E
 **Steps**
 1. Build the `.glb`. Import it with the tool above.
 2. List the folder and confirm there is a skeletal mesh, a skeleton and an animation sequence of the right length. `unreal.AnimationLibrary.get_sequence_length(seq)` should equal frames / fps. One frame long means the import failed: use the FBX route in [unreal.md](unreal.md).
-3. Retarget to the user's character. If scripting it is not clearly available, tell the user the two clicks instead (right-click the sequence > Retarget Animations).
+3. Retarget to the user's character. If scripting it is not clearly available, tell the user the two clicks instead (right-click the sequence > Retarget Animations). Then [look at the wrists again](unreal.md#look-at-the-wrists-again-on-your-character).
 4. Add root motion and events with the Python in [unreal.md](unreal.md), **on the retargeted sequence**. Then read them back.
 5. Offer the montage, notify states and Blueprint hook-up. Show them before changing an existing Blueprint.
 6. Capture the viewport if a capture tool is listed. Otherwise ask the user how it looks.
