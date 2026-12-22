@@ -38,8 +38,8 @@ Built with the script and checked on a mannequin. The left foot is ahead. To mir
 | Guard | 40 | right `[6, 28, 7]`, left `[37, -13, 5]` | `in` | |
 | Jab | 65 | left `[67, -4, 8]` | `[0, 0.4, -1]` | |
 | Cross | -50 | right `[66, 5, 7]` | `[0, -0.4, -1]` | |
-| Lead hook | 50 | left `[48, 2, 8]` | `back` | `[-0.3, -1, 0.1]` |
-| Rear hook | -45 | right `[46, -4, 8]` | `back` | `[-0.3, 1, 0.1]` |
+| Lead hook | 50 | left `[48, 2, 8]` | `in` | `[-0.3, -1, 0.1]` |
+| Rear hook | -45 | right `[46, -4, 8]` | `in` | `[-0.3, 1, 0.1]` |
 | Uppercut | -40 | right `[42, 3, 12]` | `back` | `[-0.2, 0.3, -1]` |
 | Body shot | -48 | right `[58, 4, -26]` | `[0, -0.6, -1]` | |
 | Hammer fist, raised | 40 | right `[-6, 26, 38]` | `in` | `[0.4, 1, 0]` |

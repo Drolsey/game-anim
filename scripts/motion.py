@@ -398,9 +398,11 @@ def solve(clip, chans, stepped=False):
         if weapon.get("offhand") and s != main:       # second hand stays locked to the grip
             tgt, blade, edge = P[f"hand_{main}"] - main_blade * weapon["offhand"] / 100, main_blade, main_edge
         else:
-            base = 0 if clip.get("hands_space") == "world" else chest
-            tgt = base + gl(sample(hand)) / 100
-            tgt = tgt if stepped else arc(tgt, sh, chans.get(hand, {}), hand, notes)
+            if hand in chans:
+                tgt = (0 if clip.get("hands_space") == "world" else chest) + gl(sample(hand)) / 100
+                tgt = tgt if stepped else arc(tgt, sh, chans[hand], hand, notes)
+            else:                                     # nobody placed it, so it hangs from its own shoulder
+                tgt = sh + turned(rot(chest_a * [0, 0, 1]), gl(sample(hand) + [0, 18 * k, 0])) / 100
             if f"blade_{s}" in chans:                 # the edge should lead the cut. Only near top speed: a wind-up is pulled back by the spine of the blade
                 blade = point(f"blade_{s}", UP + FWD / 2)[0]
                 v = np.gradient(tgt + blade * weapon.get("length", 90) / 100, axis=0) * fps * (not stepped)
@@ -452,6 +454,12 @@ def solve(clip, chans, stepped=False):
         W[f"weapon_{s}"] = spine @ basis(held, fingers) @ basis(FWD, out).T
         place(f"weapon_{s}")
         held = turned(spine, held)
+        aimed = [f for f, (v, _) in chans.get(f"palm_{s}", {}).items() if v]
+        if aimed:
+            miss = np.degrees(np.arccos(np.clip((k * np.cross(fingers, knuckles) * facing).sum(-1), -1, 1)))[aimed]
+            if miss.max() > 60:
+                notes.append(f"PALM OUT OF REACH  {hand} faces {miss.max():.0f} deg away from your palm_{s} at frame {aimed[int(miss.argmax())]}: a palm can only face sideways from its forearm. "
+                             "Aim it across the forearm, or move the elbow" + (', or open the hand ("hands": "relaxed") so that the wrist can bend.' if not armed and style == "fist" else "."))
         if armed:
             miss = np.degrees(np.arccos(np.clip((held * blade).sum(-1), -1, 1)))
             if miss.max() > 15 and (s == main or not weapon.get("offhand")):
@@ -777,7 +785,7 @@ def joints(X, D, rest, B, fps):
         stop[f] = (top > 15) & (V[f] <= V[f - 1]) & (V[f] <= V[f + 1]) & (V[f] < .2 * top) & (busy > .3 * top)
     crowd = stop.sum(1) >= .5 * max((top > 15).sum(), 1)
     if stop.sum() >= 6 and stop[crowd].sum() > .6 * stop.sum():
-        bad.append(f"ROBOT STOPS  most of the body stops on the same frames ({', '.join(f'f{int(f)}' for f in np.flatnonzero(crowd))}): let the hips arrive 2 frames early, the chest 1, and the head and free hand 1-3 late")
+        bad.append(f"ROBOT STOPS  most of the body stops on the same frames ({', '.join(f'f{int(f)}' for f in np.flatnonzero(crowd))}): turn the hips round 2 frames before the chest, the head and free hand 1-3 after it, and keep the hips sinking or drifting sideways while they turn round")
     return R, bad, hands
 
 
@@ -1108,6 +1116,19 @@ def joint_tests(run, tmp):
     M = load(run("swing", keys=swing, **sword)[3])[1]
     turn = M[0, B["hand_r"], :3, :3].T @ M[-1, B["hand_r"], :3, :3]
     assert np.degrees(np.arccos((np.trace(turn) - 1) / 2)) < 12, "a clip that ends on its first pose must end with the same hand"
+
+    # an elbow is automatic until its first key and again after a null. A hand nobody placed hangs from its shoulder, however far the chest turns
+    elbows = lambda keys: load(run("elbows", keys=[{"frame": f, "pose": {"hand_r": [40, 10, 0], "chest_rot": {"turn": 50}} | p} for f, p in keys], **plain | {"length": 40})[3])
+    (X, _, B, *_), (X2, *_) = elbows([(0, {}), (40, {})]), elbows([(0, {}), (20, {"elbow_r": [0, 1, .3]}), (26, {"elbow_r": None}), (40, {})])
+    shift = norm(X2[:, B["lowerarm_r"]] - X[:, B["lowerarm_r"]]) * 100
+    assert shift[20] > 5 and max(shift[0], shift[40]) < 1, f"elbow_r moved {shift[[0, 20, 40]]} cm at frames 0, 20 and 40"
+    assert not run("elbows", keys=[{"frame": 0, "pose": {"hand_r": [40, 10, 0], "chest_rot": {"turn": 50, "tilt": 15}}}], **plain)[2]
+
+    # a palm that faces along its own forearm is reported
+    hook = {"chest_rot": {"turn": 50}, "hand_l": [48, 2, 8], "elbow_l": [-.3, -1, .1]}
+    for way, told in (("back", True), ("in", False)):
+        notes = run("hook", keys=[{"frame": 0, "pose": hook | {"palm_l": way}}], hands={"l": "fist"}, **plain)[2]
+        assert any("PALM OUT OF REACH" in x for x in notes) == told, (way, notes)
 
     # a blade nobody could hold that way is reported, and the wrist stays whole
     wild = [{"frame": f, "pose": {"hand_r": [40, 10, 0], "blade_r": b}} for f, b in ((0, [1, 0, 1]), (6, [-1, 1, 0]), (12, [0, 0, -1]), (20, [1, 0, 1]))]
