@@ -67,18 +67,19 @@ What feel words mean:
 - `slash.json`, `backhand.json`, `thrust.json`: one-handed sword, cut from the right, cut from the left, stab
 - `greatsword_heavy.json`: heavy attack with a two-handed weapon
 - `ogre_slam.json`: enemy attack with a long warning
-- `walk.json`: loop
+- `walk.json`, `idle.json`: loops
 
 Positions are `[forward, right, up]` in cm. Left side is negative right.
 
 | Control | Meaning | Normal values |
 |---|---|---|
 | `hips` | Hip position in the world | up: standing 90, fighting 86, deep lunge 72 |
-| `hips_rot`, `chest_rot`, `head_rot` | `lean` forward, `tilt` right, `turn` right, in degrees | hips -40 to 50, chest -80 to 90 |
+| `hips_rot`, `chest_rot`, `head_rot` | `lean` forward, `tilt` right, `turn` right, in degrees. Leave `tilt` out: the script works it out | turn of the hips -40 to 50, of the chest -80 to 90 |
 | `foot_l`, `foot_r` | Ball of the foot in the world. Up 0 is on the ground | Same numbers at two keys means it stays planted |
 | `foot_l_rot`, `foot_r_rot` | `lean` 35 lifts the heel | |
 | `hand_l`, `hand_r` | Hand, measured from the middle of the shoulders | guard `[22, 18, 5]`, overhead `[5, 14, 35]`, hanging `[4, 26, -52]`. A straight punch lands at `[70, 10, 6]` |
 | `palm_l`, `palm_r` | Where the palm of an empty hand faces | `"in"` (to the other hand), `"down"`, `"up"`, `"back"` (to yourself), `"forward"`, `"out"` |
+| `fingers_l`, `fingers_r` | What the fingers of an empty hand do | `"fist"`, `"relaxed"`, `"open"`, `"flat"`, `"spread"` (a push), `"claw"`, `"point"`, `"grip"`. Key it where the hand opens or closes |
 | `blade_r` | Direction the weapon points | `[1, 0, 0]` is forward |
 | `wrist_r` | Bends an empty hand a little: `{"bend": 10}` to the palm, `-10` to the back | -10 to 15 |
 | `elbow_r` | Direction the elbow points | Leave it out. For a hook use `[-0.3, 1, 0.1]`, then `null` at the next key |
@@ -120,6 +121,7 @@ It needs Python with numpy and Pillow. If you have no terminal tool, give the us
 | SOFT HIT | Compare your keys `load`, `fire` and the hit with the example, and copy back the numbers and the frames that differ |
 | ARM LEADS THE BODY | Move the hips key of the load 2 frames earlier |
 | EVERYTHING AT ONCE | The same |
+| LEVEL SHOULDERS | Take `tilt` out of every `chest_rot` |
 | ARM ONLY | Change each thing it names: turn the chest, move the hips, pull back the free hand, set one foot ahead |
 | HIT WINDOW MISSES THE SWING | Move `hit_start` and `hit_end` so the fastest hand frame is between them |
 | HIT WINDOW TOO SHORT | Make `hit_end` at least 2 frames after `hit_start` |

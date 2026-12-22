@@ -8,6 +8,10 @@ A Claude Code plugin for making game animations with more control. It works the 
 |---|---|
 | ![Stick-figure preview of a heavy greatsword swing](docs/greatsword_heavy.gif) | ![Stick-figure preview of an ogre slam](docs/ogre_slam.gif) |
 
+| Shove with open hands | Walk loop |
+|---|---|
+| ![Stick-figure preview of a shove, with the fingers spreading](docs/shove.gif) | ![Stick-figure preview of a walk loop](docs/walk.gif) |
+
 ## The five tools
 
 | Command | What it does |
@@ -20,11 +24,17 @@ A Claude Code plugin for making game animations with more control. It works the 
 
 `create` gives you a `.glb` with Unreal mannequin bone names, a preview GIF, a sheet of the key poses with a close-up of each hand, and a list of measured problems such as sliding feet, broken wrists, pops, or a hit window that misses the swing.
 
+## Bodies that flow
+
+You, or Claude, write the important poses. In between, the script adds what a real body does anyway. Shoulders and hips tip over instead of staying level. Hands and swords swing round with the chest. The hips arrive a little before the head and the hands. A held pose keeps breathing, and the last move runs slightly past its end and settles. The first and last frame stay exactly as posed, so clips still join, and `"life": "none"` switches it all off.
+
 ## Hands and joints
 
 Arms are planned over the whole move, the way they work in a body: the shoulder goes with the reach, the elbow leads, the forearm turns the palm over, and the wrist bends a little and never spins. Wrists and forearms stay inside the average adult range. You can also say it in plain words, such as "palm down at the hit" or "elbow level in the hook".
 
-`audit` looks for the same things in any clip: broken, spinning or frozen wrists, locked shoulders, flipping elbows, and a body that stops all at once like a robot. The advice and the pose tables are in [references/joints.md](references/joints.md).
+Each hand has all its fingers and eight poses to open and close between: fist, grip, relaxed, open, flat, spread, claw and point. Fists clench for the hit and loosen after it.
+
+`audit` looks for the same things in any clip: broken, spinning or frozen wrists, locked shoulders, flipping elbows, a body that stops all at once like a robot, and shoulders that stay level through a strike. The advice and the pose tables are in [references/joints.md](references/joints.md).
 
 ## Hits that land
 
@@ -65,13 +75,14 @@ Tested:
 
 - Building and measuring clips. The `.glb` files pass the Khronos validator, and in Blender 5.3 every bone lands where the script put it.
 - The joint and hit checks: 20 motion-captured strikes pass all of them, and each fault is noticed when it is put into a good clip.
-- The eleven strikes and the poses in the joint guide, on a mannequin.
+- The eleven strikes, the loops, the hand poses and the poses in the joint guide, on a mannequin.
+- What the body does by itself: strikes rebuilt from a few of their own poses came closer to the captured ones than with version 1.4.
 - Reading four real Kimodo `.bvh` exports.
 - `create`, `prompt` and `audit` in fresh Claude Code sessions, with version 1.2. The Llama version was followed by a small Claude model, not by Llama itself.
 
 Not tested yet: importing and retargeting in Unreal, a live Unreal or Blender connection, running Kimodo, a real Llama model, a full `guide` conversation, and auditing from video. Try one simple clip first, and please open an issue if something breaks.
 
-Limits: one humanoid on a plain skeleton. No fingers, face, cloth or second character. The checks find faults, not dull poses, so watch every preview.
+Limits: one humanoid on a plain skeleton. No face, cloth or second character. The checks find faults, not dull poses, so watch every preview.
 
 ## Use the script on its own
 
@@ -81,7 +92,7 @@ python scripts/motion.py check your_clip.glb -o out      # or a .bvh in centimet
 python scripts/motion.py selftest
 ```
 
-The file format is in [references/clip-format.md](references/clip-format.md). Older clips still build. Since 1.3 their arms look more natural, and a hand or blade out of human reach is reported. Since 1.4 their arms speed up into a hit, and a soft hit is reported. The timing figures and their sources are in [references/playbook.md](references/playbook.md).
+The file format is in [references/clip-format.md](references/clip-format.md). Older clips still build. Since 1.3 their arms look more natural, and a hand or blade out of human reach is reported. Since 1.4 their arms speed up into a hit, and a soft hit is reported. Since 1.5 the skeleton has fingers, shoulders and hips tip unless you give a `tilt`, and nothing stops dead. The timing figures and their sources are in [references/playbook.md](references/playbook.md).
 
 ## License
 

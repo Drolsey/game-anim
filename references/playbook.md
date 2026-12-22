@@ -11,7 +11,7 @@ How a game animator thinks, with starting numbers. Contents: [Working order](#wo
 5. **Block** the key poses in stepped mode, with no smoothing. Judge silhouette and timing here, while changes cost nothing. Put the rough version in the game.
 6. **Breakdowns.** Add the in-between poses that choose the path (the arc) and the order (who leads).
 7. **Spline** and repair what smoothing breaks: drifting feet, floaty spacing, popping elbows and knees.
-8. **Polish.** Overlap, settle, moving holds, face and fingers, cloth and hair.
+8. **Polish.** Overlap, settle, moving holds, fingers and eyes, then face, cloth and hair. This is where a move stops looking basic, so give it as much time as the blocking.
 9. **Hook up.** Events, root motion, blends and cancels. Then play it with the controls in hand, not in the viewer.
 
 Gameplay clips are often changed or cut, so keep work rough until timing is proven in the game.
@@ -74,6 +74,7 @@ Idle loops run 60-150 frames. Breathing lifts the chest 1-2 cm and the hips less
 
 - **Force travels from the ground up:** foot pushes, hips turn, chest follows, shoulder, elbow, hand, then the weapon tip. Each link starts a little after the one before. In a strike they all arrive together, within about a frame ([strikes.md](strikes.md)).
 - **An arm is a chain as well.** The shoulder goes with the reach, the elbow leads, the forearm turns the palm over on the way, and the wrist gives a little at the end. [joints.md](joints.md) has the poses and the numbers.
+- **Shoulders and hips are never level.** A raised arm lifts its shoulder, and a stepping leg lets its hip drop. In 20 captured strikes the shoulder line tipped through 24-45 degrees and the hip line through 8-18, middle half. Level ones look like a turret.
 - **Balance:** standing still, the hips sit over the feet. Off balance means a step or a fall is coming.
 - **Every step is a caught fall.** Lowest point just after contact, highest as the legs pass or push off.
 - **Opposition:** shoulders turn against hips in a walk or run.
@@ -81,6 +82,8 @@ Idle loops run 60-150 frames. Breathing lifts the chest 1-2 cm and the hips less
 - **Contact is a fact.** A planted foot or gripping hand does not move. One sliding foot undoes the weight of the whole clip.
 - **Eyes and head arrive first** when a character means to act. They arrive last when something is done to them.
 - **Holds breathe.** Keep 1-2 cm of drift in a held pose, because a frozen one looks dead.
+- **A body runs past its pose, then settles.** On the way back to the guard, captured strikes went 5-15% too far and corrected it in the last 0.1 seconds, in nearly every body part.
+- **Hands finish the sentence.** Fingers open before a grab and close on it, clench for a hit and loosen after it.
 
 ## By type of motion
 
@@ -100,7 +103,7 @@ Idle loops run 60-150 frames. Breathing lifts the chest 1-2 cm and the hips less
 
 **Death.** Pick what gives way first (knees, spine, balance). The body hits the floor in pieces, not as one board. End in a pose that can blend to ragdoll.
 
-**Idle.** One clear attitude in the pose, weight on one leg, breathing. Put fidgets in separate clips.
+**Idle.** One clear attitude in the pose, weight on one leg, breathing. The two arms and hands differ. Put fidgets in separate clips.
 
 **Interaction and traversal.** The contact frame matters most: hand on ledge, foot on box. Say where the object is. Use motion warping in Unreal so one clip fits many distances.
 

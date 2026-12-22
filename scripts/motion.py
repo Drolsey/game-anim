@@ -473,15 +473,20 @@ def solve(clip, chans, stepped=False):
         return (trail(c, curve({f: (np.nan_to_num(v), ease) for f, (v, ease) in keys.items()}, n, loop, stepped, carry)),
                 curve({f: ([float(v[1] == v[1])], ease) for f, (v, ease) in keys.items()}, n, loop, stepped)[:, 0])
 
-    def point(c, via):
+    def from_chest(v, frames):
+        """Keys that are given in world axes, as the chest of that frame sees them."""
+        then = rot(np.stack([np.interp(frames, now, a) for a in posed.T], 1))
+        return turned(then.transpose(0, 2, 1), gl(np.array(v, float)))
+
+    def point(c, via, seen=lambda v, frames: gl(np.array(v, float))):
         """A direction over time, and how much it counts (0 to 1): elbows and palms are automatic before their first key and after a null."""
         keys = chans.get(c, {})
         named = [f for f in sorted(keys) if keys[f][0]]
         if not named:
             return np.zeros((n + 1, 3)), np.zeros((n + 1, 1))
-        last = {f: keys[max([g for g in named if g <= f], default=named[0])][0] for f in keys}
+        last = seen([keys[max([g for g in named if g <= f], default=named[0])][0] for f in keys], list(keys))
         counts = ({} if loop else {0: ([0], "smooth")}) | {f: ([float(bool(v))], ease) for f, (v, ease) in keys.items()}
-        way = smooth(aim({f: (gl(v), keys[f][1]) for f, v in last.items()}, n, loop, stepped, via), 1.2, [round(f) for f in keys])
+        way = smooth(aim({f: (v, keys[f][1]) for f, v in zip(keys, last)}, n, loop, stepped, via), 1.2, [round(f) for f in keys])
         return unit(trail(c, way)), trail(c, curve(counts, n, loop, stepped))
 
     W, P = {}, {}                                     # world rotations and positions, per bone
@@ -554,14 +559,12 @@ def solve(clip, chans, stepped=False):
                 tgt = gl(sample(hand)) / 100
                 tgt = tgt if stepped else arc(tgt, sh, keys, loop, hand, notes)
             else:                                     # its keys hold in the world, but on the way from one to the next it swings with the chest
-                at = sorted(keys)
-                then = rot(np.stack([np.interp(at, now, v) for v in posed.T], 1))
-                seen = {f: (v, keys[f][1]) for f, v in zip(at, turned(then.transpose(0, 2, 1), gl([keys[f][0] for f in at]) / 100))}
+                seen = {f: (v / 100, keys[f][1]) for f, v in zip(keys, from_chest([v for v, _ in keys.values()], list(keys)))}
                 tgt = curve(seen, n, loop, stepped, carry)
                 tgt = tgt if stepped else trail(hand, arc(tgt, k * .18 * LEFT, seen, loop, hand, notes))
                 tgt = chest + turned(spine, tgt + loose_hand)
             if f"blade_{s}" in chans:                 # the edge should lead the cut. Only near top speed: a wind-up is pulled back by the spine of the blade
-                blade = point(f"blade_{s}", UP + FWD / 2)[0]
+                blade = point(f"blade_{s}", UP + FWD / 2)[0] if world else turned(spine, point(f"blade_{s}", UP + FWD / 2, from_chest)[0])
                 v = np.gradient(tgt + blade * weapon.get("length", 90) / 100, axis=0) * fps * (not stepped)
                 speed = norm(np.cross(v, blade))[:, None]
                 edge = across(v, blade) * np.clip(3 * speed / max(speed.max(), 5) - 1, 0, 1)
@@ -1499,10 +1502,11 @@ def flow_tests(run, tmp):
     assert r < -10 and abs(r + l) < 1 and hip > 4, (r, l, hip)
     assert np.abs(tips("r", "l", chest_rot={"tilt": 0}, hips_rot={"tilt": 0})).max() < .1, "a tilt that is given must be kept"
 
-    # between its keys a hand swings with the chest instead of cutting across
-    X, M, B, *_ = load(run("across", keys=[{"frame": f, "pose": {"chest_rot": {"turn": 60 * k}, "hand_r": [22, 38 * k, 0]}} for f, k in ((0, 1), (12, -1))], **plain | {"length": 12})[3])
-    middle = (X[6, B["hand_r"]] - (X[6, B["upperarm_l"]] + X[6, B["upperarm_r"]]) / 2) @ FWD * 100
-    assert middle > 36, f"half way the hand is only {middle:.0f} cm in front of the chest"
+    # between its keys a hand, and the weapon in it, swings with the chest instead of cutting across
+    X, M, B, *_ = load(run("across", keys=[{"frame": f, "pose": {"chest_rot": {"turn": 60 * k}, "hand_r": [22, 38 * k, 0], "blade_r": [.5, .87 * k, 1]}} for f, k in ((0, 1), (12, -1))],
+                           **plain | {"length": 12, "weapon": {"hand": "r", "length": 90}})[3])
+    middle, up = (X[6, B["hand_r"]] - (X[6, B["upperarm_l"]] + X[6, B["upperarm_r"]]) / 2) @ FWD * 100, M[6, B["weapon_r"], 1, 2]
+    assert middle > 36 and abs(up - .71) < .06, f"half way the hand is only {middle:.0f} cm in front of the chest, or the weapon rises: {up:.2f}"
 
     # a foot too far back lifts its heel instead of coming off the floor
     _, _, notes, out = run("heel", keys=[{"frame": 0, "pose": {"hips": [20, 0, 84], "foot_l": [40, -10, 0], "foot_r": [-22, 12, 0]}}], **plain)

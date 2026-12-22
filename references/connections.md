@@ -38,7 +38,7 @@ print(rig.name, act.name, scene.frame_start, scene.frame_end, [b.name for b in r
    Set the scene to the clip's frame rate **before** importing if it is not 30, or the keys land on fractions.
 3. Look at the key frames: `scene.frame_set(f)`, then the picture tool.
 4. Move it to the user's rig if they have one in the file: match the rest pose, add Copy Rotation constraints from matching bones (and Copy Location on the hips), bake with `bpy.ops.nla.bake`, then remove the constraints. If the target is in Unreal, skip this and retarget there.
-5. Add what the script has no bones for, such as fingers, face and cape, with `pose_bone.keyframe_insert(...)`. That call works in every version. To edit curves in Blender 5, go through the action's slot, because `action.fcurves` is gone:
+5. Add what the script has no bones for, such as face, hair and cape, with `pose_bone.keyframe_insert(...)`. That call works in every version. To edit curves in Blender 5, go through the action's slot, because `action.fcurves` is gone:
 
 ```python
 from bpy_extras import anim_utils

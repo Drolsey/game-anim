@@ -6,8 +6,9 @@ Facts marked (docs) are from Epic's documentation for UE 5.8-5.9. The code has n
 
 1. Drag the `.glb` into the Content Browser, or import it through the connection ([connections.md](connections.md)). You get a skeletal mesh, a skeleton and an animation sequence.
 2. Bone names match the Unreal mannequin, but the rest pose is a T-pose and the joint axes differ. **Retarget it, do not assign the mannequin skeleton directly.** Right-click the sequence > Retarget Animations, with the imported mesh as source and your character as target. If it is off, build an IK Rig for each and an IK Retargeter, and match the T-pose to your character's rest pose there.
-3. `weapon_l` and `weapon_r` sit under the hands and turn with the grip. In the `.glb` their Z axis runs along the blade. Map them to your character's weapon bones, or use them to line up a socket.
-4. If the import looks wrong (one-frame clips and missing bones have been reported in some versions), go through Blender:
+3. Each hand has three bones per finger, `thumb_01_l` to `pinky_03_r`, named like the mannequin's. The mannequin's own `*_metacarpal_*` bones have no partner and stay at rest. Clips made before version 1.5 have a skeleton without fingers, so let a new clip bring its own skeleton instead of choosing an older one.
+4. `weapon_l` and `weapon_r` sit under the hands and turn with the grip. In the `.glb` their Z axis runs along the blade. Map them to your character's weapon bones, or use them to line up a socket.
+5. If the import looks wrong (one-frame clips and missing bones have been reported in some versions), go through Blender:
 
 ```
 blender -b --python-expr "import bpy; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath='clip.glb'); bpy.ops.export_scene.fbx(filepath='clip.fbx', add_leaf_bones=False)"

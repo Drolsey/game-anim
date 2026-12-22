@@ -15,6 +15,8 @@ From 19 motion-captured strikes made for games: jabs, crosses, hooks, uppercuts,
 | Hips turn from the load to the hit | 60-85 degrees | |
 | Hips travel in the last half second | 60-80 cm with a step, 15-20 in place | under 14 |
 | Free hand, going the other way | 55-95 cm | under 30 |
+| Shoulder line, tipping up and down | 24-45 degrees | under 6 |
+| Hip line, tipping up and down | 8-18 degrees | |
 | From the load to the hit | 100 ms, which is 3 frames at 30 fps | |
 | Hips ahead of the hand, when each is half way | 20-35 ms, about 1 frame | under 5 or over 75 |
 | Fist back from the target, 4 frames later | 42-57 cm | |
@@ -37,8 +39,10 @@ Frames are at 30 fps, as in the examples below.
 
 - **Reach through the target.** Key the hand 1-3 cm further than the arm can go: the elbow ends 9 degrees from straight and nothing is reported. Only 4 cm nearer, it is still bent 29.
 - **Lean in.** Real chests lean 40-55 degrees on a straight punch and about 30 on a hook. An upright one looks polite.
+- **Tip the shoulders.** The striking shoulder rises a little in the load, is lower than the other at the hit, and drops further just after it. Leave `tilt` out of `chest_rot` and it follows from the hands. Give it when you want more.
 - **Drop to load, then push up into the hit.** The hips rise 6-16 cm in a jab, a hook or an uppercut. In a body shot, a thrust or a cut they stay down or sink.
 - **Keep the free hand away from its shoulder**, 40 cm or more, or tucked at the chin with the elbow down. In between, the elbow sticks out like a wing.
+- **Close the hand on the target.** Fists clench for the hit by themselves. For a grab, a slap or a palm strike, key `fingers_l` or `fingers_r` ([hand poses](joints.md#fingers)).
 - For a light move, make the load and the step smaller. Keep the three frames, the turn and the reach.
 
 ## The step
@@ -69,7 +73,7 @@ Each one is a finished clip, free of problems and checked on a mannequin. **Copy
 | [Uppercut](examples/uppercut.json) | 70, 86 | 46, -20 | 66, -48 | 38, 10 | `[-26, 34, -24]` `[16, 32, -42]` `[63, 2, 11]` | The lowest load. The fist dips to the waist, then the legs stand up under it |
 | [Body shot](examples/body_shot.json) | 74, 67 | 46, -17 | 82, -36 | 32, 56 | `[-26, 30, -4]` `[6, 45, -4]` `[68, 10, -8]` | The hips sink into the hit instead of rising, and the chest leans the furthest |
 | [Overhand](examples/overhand.json) | 78, 77 | 46, -20 | 80, -44 | 12, 42 | `[-34, 30, 2]` `[6, 38, 34]` `[66, 4, 10]` | The fist goes over the top, and the chest falls after it |
-| [Shove, both hands](examples/shove.json) | 76, 78 | 8, 0 | 10, -2 | -4, 34 | `[4, 24, -14]` `[18, 21, -10]` `[60, 13, 0]` | No turn at all: the step and the lean do the work |
+| [Shove, both hands](examples/shove.json) | 76, 78 | 14, -3 | 24, -10 | -4, 34 | `[-3, 25, -15]` `[15, 22, -9]` `[62, 11, 3]` | Hardly any turn: the step and the lean do the work. The fingers spread and the wrists give |
 | [Slash](examples/slash.json) | 79, 77 | 43, -20 | 84, -32 | 8, 22 | `[-22, 32, 20]` `[14, 46, 12]` `[66, 10, -6]` | Hand high and back. The blade still points up one frame before it lands, then cuts through to the far side |
 | [Backhand cut](examples/backhand.json) | 78, 79 | -28, 18 | -68, 8 | 16, 20 | `[4, -34, 6]` `[24, -36, 6]` `[52, 20, -4]` | Wound up across the body, which takes 3 frames more: load at 8, hit at 11 |
 | [Thrust](examples/thrust.json) | 77, 75 | 42, -20 | 80, -40 | 8, 30 | `[-14, 25, -8]` `[9, 48, -18]` `[70, 10, -6]` | The point faces the target all the way, and the free arm opens behind |
@@ -97,6 +101,7 @@ The clip carries the body. The other half of an impact happens in the game, on t
 | SOFT HIT: the hips are ... ahead | Add the fire pose. One frame before the hit, the hips should have only a little more than half of their way behind them |
 | ARM LEADS THE BODY | Hips first. Move their load key 2 frames earlier than the hand's |
 | EVERYTHING AT ONCE | The same. Let the hips set off while the arm is still going back |
+| LEVEL SHOULDERS | Leave `tilt` out of `chest_rot`, or let one shoulder drop in the load and the other at the hit |
 | ARM ONLY | Change everything it names. Two of them together make a statue with a moving arm |
 
 SOFT HIT needs a `hit_start` event. A spell, a throw or a slow push may be soft on purpose: then say so.

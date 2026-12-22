@@ -1,6 +1,6 @@
 # Hands, wrists, elbows and shoulders
 
-Stiff clips usually fail in the arms: the hand travels but keeps one angle, the shoulder stays bolted to the chest, and everything stops at once. Read this page before posing a strike, a swing or a reach. For how hard a strike lands, read [strikes.md](strikes.md) as well. Contents: [How an arm works](#how-an-arm-works) · [What to set](#what-to-set-and-what-to-leave) · [Empty-hand poses](#empty-hand-poses) · [Weapon poses](#weapon-poses) · [Nothing stops together](#nothing-stops-together) · [Look at the hands](#look-at-the-hands) · [Messages](#messages)
+Stiff clips usually fail in the arms: the hand travels but keeps one angle, the shoulder stays bolted to the chest, and everything stops at once. Read this page before posing a strike, a swing or a reach. For how hard a strike lands, read [strikes.md](strikes.md) as well. Contents: [How an arm works](#how-an-arm-works) · [What to set](#what-to-set-and-what-to-leave) · [Fingers](#fingers) · [Empty-hand poses](#empty-hand-poses) · [Weapon poses](#weapon-poses) · [Nothing stops together](#nothing-stops-together) · [Look at the hands](#look-at-the-hands) · [Messages](#messages)
 
 ## How an arm works
 
@@ -26,8 +26,28 @@ The script plans the shoulder, elbow, forearm and wrist over the whole move. Lea
 - `palm_l`, `palm_r`: `in` (towards the other hand), `out`, `down`, `up`, `back` (towards yourself), `forward`, or a direction such as `[0, 0.4, -1]`, down and a little to the right. Two poses with different palms are what makes a forearm turn. A palm faces sideways from its forearm, so a hook is `in`, not `back`.
 - `elbow_l`, `elbow_r`: only when the technique needs it, as in a hook. Write `null` at a later key to give it back to the script, or it stays out for the rest of the clip.
 - `wrist_l`, `wrist_r`: an accent, `{"bend": 10}` to the palm or `{"side": 10}` to the thumb. Cock a fist 5-10 back in the load (`-8`), and let it give 5-15 to the palm just after contact.
-- `hands`: a `fist` stays firm. A `relaxed` hand trails its forearm a little, and bends at the wrist to meet the palm you asked for: a palm strike, a shove, a stop sign, a hand flat on a table.
+- `hands`, `fingers_l`, `fingers_r`: what the [fingers](#fingers) do. It changes the wrist as well. A closed hand stays firm. An open one trails its forearm a little, and bends at the wrist to meet the palm you asked for: a palm strike, a shove, a stop sign, a hand flat on a table.
 - **With a weapon, `blade` decides the forearm and the wrist.** Add a palm there only to roll the blade, for example to show its flat side to the camera in a wind-up.
+
+## Fingers
+
+Hands show what a character means, and dead ones give a clip away. Set the pose for the whole clip with `hands`, and key `fingers_l` or `fingers_r` where it changes.
+
+| Pose | What it looks like | For |
+|---|---|---|
+| `fist` | Closed, the thumb across the outside | Punches, guards, anger |
+| `grip` | Closed round a handle | A held weapon does this by itself. Ropes, rails, a ledge |
+| `relaxed` | Half open, each finger bent a little more than the one before | Walking, standing, talking |
+| `open` | Nearly straight, not stiff | Reaching, balancing, the free hand in a sword fight |
+| `flat` | Straight and together | A chop, a salute, a palm on a wall |
+| `spread` | Stretched apart and bent back | A shove, a stop sign, a shock, landing on the hands |
+| `claw` | Spread and hooked | Monsters, a grab that is about to close |
+| `point` | Index finger out, the rest closed | Pointing, casting, giving an order |
+
+- A number blends from `0`, flat, to `1`, a fist: `"fingers_r": 0.7` is a loose fist.
+- Fingers are the end of the arm, so they act last. A hand opens on the way to a target and closes 1-2 frames before it gets there.
+- The two hands rarely do the same. While one works, let the other open for balance or stay half closed.
+- By itself, a fist clenches just before `hit_start` and loosens soon after `hit_end`, the index finger most. Fingers of an open hand trail the movement.
 
 ## Empty-hand poses
 
@@ -48,7 +68,7 @@ Built with the script and checked on a mannequin. The left foot is ahead, the hi
 | Push, or "stop" | 0 | right `[60, 13, 0]`, left `[60, -13, 0]` | `forward` | |
 | Carry a tray | 0 | right `[34, 22, -22]`, left `[34, -22, -22]` | `up` | |
 
-**Hands do not turn with the chest, so turn them yourself.** This is the usual reason for an elbow that sticks out. A fist belongs in front of its own shoulder. If the chest turns and the numbers stay, the fist ends up in front of the breastbone. The same right guard hand, for different turns of the chest:
+**A hand key does not turn with the chest, so turn it yourself.** (Only on the way from one key to the next does the hand swing with the chest.) This is the usual reason for an elbow that sticks out. A fist belongs in front of its own shoulder. If the chest turns and the numbers stay, the fist ends up in front of the breastbone. The same right guard hand, for different turns of the chest:
 
 | Chest `turn` | -50 | -20 | 0 | 20 | 40 | 60 |
 |---|---|---|---|---|---|---|
@@ -68,7 +88,7 @@ For any hand *a* ahead of the chest and *b* to its right, with the chest turned 
 | Ready | 25 | `[30, 22, -20]` | `[0.6, -0.25, 0.75]` |
 | Wind-up, right side | 84 | `[-22, 32, 20]` | `[-0.75, 0.1, 0.65]` |
 | Cut lands | -32 | `[66, 10, -6]` | `[0.85, 0.4, 0.15]` |
-| Cut finishes, low left | -78 | `[26, -42, -27]` | `[0.1, -0.95, -0.2]` |
+| Cut finishes, low left | -78 | `[26, -42, -27]` | `[0.2, -0.95, -0.15]` |
 | Wind-up, left side | -68 | `[4, -34, 6]` | `[-0.6, -0.5, 0.6]` |
 | Backhand lands | 8 | `[52, 20, -4]` | `[0.85, -0.2, 0.4]` |
 | Backhand finishes | 58 | `[4, 56, -4]` | `[0.1, 0.95, 0.3]` |
@@ -80,7 +100,7 @@ For two hands on one handle, start from [greatsword_heavy.json](examples/greatsw
 
 ## Nothing stops together
 
-- When the body changes direction or settles, the hips go first, the chest 1-2 frames later, and the hands and the head last.
+- When the body changes direction or settles, the hips go first, the chest 1-2 frames later, and the hands and the head last. The script does a little of this [by itself](clip-format.md#what-the-body-does-by-itself). In a big move, key the parts apart for more.
 - In a strike they still set off one after another, but they **arrive together**, on the hit. That shared moment reads as impact.
 - **Let the hips scoop.** Keep them sinking or drifting sideways while they reverse. They carry the chest, head and legs, so hips that stop dead stop the whole body, whatever the arms do.
 - The free hand pulls back, and may arrive 1-2 frames after the hit. Keep it 40 cm or more from its own shoulder, or tucked at the chin with the elbow down. In between, the elbow sticks out like a wing.
@@ -89,12 +109,13 @@ For two hands on one handle, start from [greatsword_heavy.json](examples/greatsw
 
 ## Look at the hands
 
-The two bottom rows of the sheet show each hand, large, from the front 3/4 view. The palm is light, the back of the hand is dark, the thumb is yellow, and the white stripe is the thumb side of the forearm. At each key pose ask:
+The two bottom rows of the sheet show each hand, large, from the front 3/4 view. The inside of the hand and fingers is light, the back is dark, the thumb is yellow, and the white stripe is the thumb side of the forearm. At each key pose ask:
 
 1. Does the palm face where a person's would? Compare it with the tables above, or with your own hand.
 2. Is it a different side of the hand in the guard and at the contact? If not, the forearm never turned.
 3. Does the stripe run towards the thumb? If not, the wrist is doing the forearm's job.
 4. Is the wrist slightly bent, without a sharp corner?
+5. Do the fingers match the moment: closed at a hit, open in a reach, loose at rest? Do they change at all?
 
 ## Messages
 
@@ -109,6 +130,7 @@ The two bottom rows of the sheet show each hand, large, from the front 3/4 view.
 | ELBOW FLIPS | Keep the hand 15 cm or more from its shoulder, or key the elbow around that frame |
 | ELBOW STICKS OUT | Move that hand 40 cm or more from its own shoulder, or aim its palm so that the elbow can drop |
 | ROBOT STOPS | See [Nothing stops together](#nothing-stops-together) |
+| LEVEL SHOULDERS | Leave `tilt` out of `chest_rot`, or give it: the striking shoulder up in the load, down at the hit and after it |
 
 In a clip made elsewhere, the first repair for a broken or spinning wrist is to move the turn from the hand bone to the forearm bone.
 

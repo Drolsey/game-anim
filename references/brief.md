@@ -33,7 +33,7 @@ Translate feel words into settings. Combine rows when several words apply. Where
 | scared, cautious | Weight stays back, limbs stay close, eyes lead | Hips behind the feet; hands within 30 cm of the chest; head turns 3-5 frames before the body |
 | menacing, dominant | Slow, level and unhurried, then suddenly fast | Long still hold before the action; level head; big contrast between slow and fast |
 | floaty (usually a complaint) | Even spacing, no contact, no weight change | Cut frames around contact; accelerate into it; drop the hips on landing |
-| stiff, robotic (complaint) | The hands keep one angle, all parts start and stop together, left mirrors right | Look at the arms first ([joints.md](joints.md)): aim the palms so that the forearms turn, and let the wrists give. Then offset hips, chest, head and hands, keep the hips moving while they turn round, break the symmetry and add settle |
+| stiff, robotic (complaint) | The hands keep one angle, all parts start and stop together, left mirrors right | Look at the arms first ([joints.md](joints.md)): aim the palms so that the forearms turn, let the wrists give, and use the fingers. Then let the shoulders and hips tip, offset hips, chest, head and hands, keep the hips moving while they turn round, break the symmetry and add settle |
 | sluggish (complaint) | Nothing visible happens after the press | Move the first visible change to frame 1-2; cut startup; add an earlier cancel |
 
 A word that is not here: ask what the *hips, spacing and settle* would do for that feeling, then write it the same way.
@@ -54,7 +54,7 @@ Keep it to about one screen. Leave out lines that do not apply.
 |---|---|---|---|
 
 **Key poses**
-| Frame | Pose | Hips and weight | Feet | Hands (place, palm) / weapon | Head / eyes |
+| Frame | Pose | Hips and weight | Feet | Hands (place, palm, fingers) / weapon | Head / eyes |
 |---|---|---|---|---|---|
 
 **Order of force:** <e.g. back foot, hips, chest, arm, blade>
