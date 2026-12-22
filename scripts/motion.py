@@ -8,6 +8,7 @@ Clip format: ../references/clip-format.md. Needs numpy and Pillow.
 Maths runs in glTF space: metres, Y up, +Z forward, +X = the character's LEFT.
 """
 import argparse, json, struct, sys
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +17,8 @@ from PIL import Image, ImageDraw
 UP, FWD, LEFT = np.array([0., 1, 0]), np.array([0., 0, 1]), np.array([1., 0, 0])
 unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
 norm = lambda v: np.linalg.norm(v, axis=-1)
+turned = lambda m, v: np.einsum("fij,fj->fi", m, v)                       # one matrix and one vector per frame
+across = lambda v, a: unit(v - (v * a).sum(-1, keepdims=True) * a)        # the part of v at right angles to a
 
 
 def gl(v):
@@ -24,7 +27,8 @@ def gl(v):
     return np.stack([-v[..., 1], v[..., 2], v[..., 0]], -1)
 
 
-# name: (parent, rest position [forward, right, up] in cm, box half-thickness in cm). UE5 mannequin names, T-pose.
+# name: (parent, rest position [forward, right, up] in cm, box half-thickness in cm). UE5 mannequin names, T-pose, palms down.
+# weapon_l and weapon_r have no box: they say where a held weapon sits and which way it points.
 BONES = {"root": (None, (0, 0, 0), 0), "pelvis": ("root", (0, 0, 96), 10), "spine_01": ("pelvis", (0, 0, 106), 10),
          "spine_02": ("spine_01", (0, 0, 118), 11), "spine_03": ("spine_02", (0, 0, 130), 12),
          "neck_01": ("spine_03", (0, 0, 150), 5), "head": ("neck_01", (0, 0, 160), 8)}
@@ -32,7 +36,8 @@ for s, k in (("l", -1), ("r", 1)):
     BONES |= {f"clavicle_{s}": ("spine_03", (0, 4 * k, 145), 5), f"upperarm_{s}": (f"clavicle_{s}", (0, 18 * k, 145), 4.5),
               f"lowerarm_{s}": (f"upperarm_{s}", (0, 46 * k, 145), 3.5), f"hand_{s}": (f"lowerarm_{s}", (0, 72 * k, 145), 3),
               f"thigh_{s}": ("pelvis", (0, 10 * k, 96), 7), f"calf_{s}": (f"thigh_{s}", (0, 10 * k, 52), 5),
-              f"foot_{s}": (f"calf_{s}", (0, 10 * k, 9), 4), f"ball_{s}": (f"foot_{s}", (14, 10 * k, 2), 3.5)}
+              f"foot_{s}": (f"calf_{s}", (0, 10 * k, 9), 4), f"ball_{s}": (f"foot_{s}", (14, 10 * k, 2), 3.5),
+              f"weapon_{s}": (f"hand_{s}", (0, 80 * k, 142), 0)}
 NAMES = list(BONES)
 PARENT = [NAMES.index(BONES[n][0]) if BONES[n][0] else -1 for n in NAMES]
 REST = gl([BONES[n][1] for n in NAMES]) / 100
@@ -41,8 +46,11 @@ TIP = {"head": (0, 0, 180), "hand_l": (0, -90, 145), "hand_r": (0, 90, 145), "ba
 ROT = ("lean", "tilt", "turn")
 DEFAULTS = {"root": [0, 0], "root_turn": [0], "hips": [0, 0, 94], "hips_rot": [0, 0, 0], "chest_rot": None, "head_rot": [0, 0, 0],
             "foot_l": [14, -10, 0], "foot_r": [14, 10, 0], "foot_l_rot": [0, 0, 0], "foot_r_rot": [0, 0, 0],
-            "hand_l": [4, -26, -52], "hand_r": [4, 26, -52], "elbow_l": [-.6, -.5, -.6], "elbow_r": [-.6, .5, -.6],
-            "blade_l": None, "blade_r": None}
+            "hand_l": [4, -26, -52], "hand_r": [4, 26, -52], "elbow_l": None, "elbow_r": None,
+            "blade_l": None, "blade_r": None, "palm_l": None, "palm_r": None, "wrist_l": [0, 0], "wrist_r": [0, 0]}
+PALM = {"in": (0, 1, 0), "out": (0, -1, 0), "down": (0, 0, -1), "up": (0, 0, 1), "back": (-1, 0, 0), "forward": (1, 0, 0)}   # left hand; the right is mirrored
+WRIST = ("bend", "side")
+HANDS = {"fist": (-3, 9, .006), "relaxed": (10, 4, .034)}     # how an empty wrist rests (to the palm, to the thumb: never dead straight), and how many seconds it trails
 EASES = ("smooth", "linear", "hold", "accelerate", "settle")
 
 
@@ -66,20 +74,34 @@ def read_clip(path):
         for name, v in key["pose"].items():
             if name not in DEFAULTS:
                 fail(f"frame {f}: unknown control '{name}'. Known: {', '.join(DEFAULTS)}")
-            if name.endswith("_rot"):
-                if not isinstance(v, dict) or set(v) - set(ROT):
-                    fail(f"frame {f}: {name} takes an object with {ROT}")
-                v = [v.get(a, 0) for a in ROT]
+            parts = ROT if name.endswith("_rot") else WRIST if name.startswith("wrist") else None
+            if v is None and name.startswith(("elbow", "palm")):
+                chans.setdefault(name, {})[f] = (None, ease)                # back to automatic
+                continue
+            if parts:
+                if not isinstance(v, dict) or set(v) - set(parts):
+                    fail(f"frame {f}: {name} takes an object with {parts}")
+                v = [v.get(a, 0) for a in parts]
+            if isinstance(v, str):
+                if not name.startswith("palm") or v not in PALM:
+                    fail(f"frame {f}: '{v}' is not a value for {name}. A palm takes [forward, right, up] or one of: {', '.join(PALM)}")
+                v = np.array(PALM[v]) * (1, 1 if name[-1] == "l" else -1, 1)
             v = [float(x) for x in np.atleast_1d(v)]
             want = len(DEFAULTS[name] or [0, 0, 0])
             if len(v) != want:
                 fail(f"frame {f}: {name} needs {want} number(s), got {len(v)}")
             chans.setdefault(name, {})[f] = (v, ease)
     weapon = clip.get("weapon", {})
-    free = "hand_" + ("l" if weapon.get("hand", "r") == "r" else "r")
-    if weapon.get("offhand") and free in chans:
-        fail(f"{free} has keys, but weapon.offhand locks that hand to the grip so they would be ignored. "
-             f"One-handed weapon: remove offhand. Two-handed: remove the {free} keys.")
+    free = "l" if weapon.get("hand", "r") == "r" else "r"
+    unused = [c for c in (f"hand_{free}", f"palm_{free}", f"wrist_{free}", f"blade_{free}") if c in chans]
+    if weapon.get("offhand") and unused:
+        fail(f"{', '.join(unused)} has keys, but weapon.offhand locks that hand to the grip so they would be ignored. "
+             f"One-handed weapon: remove offhand. Two-handed: remove the {', '.join(unused)} keys.")
+    for s in "lr":
+        if {f"blade_{s}", f"wrist_{s}"} <= set(chans):
+            fail(f"wrist_{s} has keys, but blade_{s} already decides how that wrist bends, so they would be ignored. Remove one of the two.")
+        if clip.get("hands", {}).get(s, "fist") not in HANDS:
+            fail(f"hands.{s} is '{clip['hands'][s]}': use one of {', '.join(HANDS)}")
     for name, frame in clip.get("events", {}).items():
         if not 0 <= frame <= clip["length"]:
             fail(f"event '{name}' at frame {frame} is outside the clip")
@@ -148,11 +170,192 @@ def limb(a, target, pole, l1, l2, d0, pole0):
     return basis(unit(mid - a), side) @ b0, basis(unit(end - mid), side) @ b0, mid, end, np.maximum(dist - l1 - l2, 0)
 
 
+# ---------- arms ----------
+# Nobody chooses where their elbow points or their palm faces: it follows from where the hand is. These two tables say how, as
+# [out, up, forward] of the chest: a constant, then for each arm length the hand is out, up and forward of the shoulder.
+# Straight-line fits to 20 motion-captured strikes and a dozen everyday poses, about 16 degrees off on a strike they had not seen.
+ELBOW = np.array([[.58, -.38, -.15], [-.38, -.24, -.73], [.19, 0, .74], [.11, -.61, .38]])
+FACING = np.array([[-.59, -.16, .15], [-.85, -.40, .26], [.34, -1.04, .55], [.06, -.56, -1.48]])
+# How far joints turn, in degrees. The average adult reaches 80 for the forearm either way, and 70, 60, 20 and 30 at the wrist.
+ROLL, TO_PALM, TO_BACK, TO_THUMB, TO_LITTLE = 80, 60, 55, 20, 30
+
+
+def soften(y, lam, loop=False, keep=()):
+    """The smoothest curve that stays close to y (least jerk). More lam is smoother. Frames in keep hardly move."""
+    n = len(y)
+    if n < 5:
+        return y
+    w = np.ones((n, 1))
+    w[list(keep)] = 60
+    if loop:                                          # the last frame is the first one again, so close the circle
+        D = sum(c * np.roll(np.eye(n - 1), i, 1) for i, c in enumerate((-1, 3, -3, 1)))
+        x = np.linalg.solve(np.diag(w[1:, 0]) + lam * D.T @ D, w[1:] * y[1:])
+        return np.concatenate([x[-1:], x])
+    D = np.diff(np.eye(n), 3, axis=0)
+    return np.linalg.solve(np.diag(w[:, 0]) + lam * D.T @ D, w * y)
+
+
+def aim(keys, length, loop, stepped, via):
+    """A direction that swings evenly from key to key. Blending the numbers instead would rush through the middle of a big turn.
+    via: the way round when two keys point exactly opposite ways."""
+    fr, now = np.array(sorted(keys)), np.arange(length + 1)
+    v = unit(np.array([keys[f][0] for f in fr], float))
+    if len(fr) == 1:
+        return np.repeat(v, length + 1, 0)
+    a, b = v[:-1], v[1:]
+    b = np.where((a * b).sum(-1, keepdims=True) < -.999, unit(b + .03 * via), b)
+    gap = np.arccos(np.clip((a * b).sum(-1), -1, 1))
+    at = np.r_[0, np.cumsum(gap)]
+    s = curve({f: ([x], keys[f][1]) for f, x in zip(fr, at)}, length, loop, stepped)[:, 0]
+    i = np.clip(np.searchsorted(fr, now, "right") - 1, 0, len(fr) - 2)
+    g = np.maximum(gap[i], 1e-6)
+    u = np.clip((s - at[i]) / g, 0, 1)
+    return unit(np.sin((1 - u) * g)[:, None] * a[i] + np.sin(u * g)[:, None] * b[i])
+
+
+def about(axis, deg):
+    """Turns about one fixed axis, one per frame."""
+    (x, y, z), a = axis, np.radians(deg)[:, None, None]
+    k = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+    return np.eye(3) + np.sin(a) * k + (1 - np.cos(a)) * (k @ k)
+
+
+def shoulder(k, to, smooth):
+    """The shoulder blade goes with the arm: forward on a reach, back on a pull, up under a raised hand. Slopes from the same strikes."""
+    out, up, front = (to / .54 * [k, 1, 1]).T
+    forward = 60 * np.maximum(front - .45, 0) - 40 * np.maximum(-front, 0) + 10 * np.maximum(-out, 0)
+    lift = 18 * np.maximum(norm(to) / .54 - .5, 0) + 22 * np.maximum(up, 0)
+    a = smooth(np.clip(np.c_[forward, lift], [-25, -5], 38), 2)
+    return about(UP, -k * a[:, 0]) @ about(FWD, k * a[:, 1])
+
+
+@lru_cache(None)
+def wrist_table():
+    """For every way a handle can lie, seen from the forearm: the easiest wrist and grip that puts it there, and what that costs.
+
+    Rows and columns are the handle's direction in 6 degree steps. Values: wrist to the thumb, wrist to the palm, how far the handle
+    leans in the fist towards the fingers, strain, and how many degrees are still missing."""
+    side, bend, tip = (v.ravel() for v in np.meshgrid(np.arange(-TO_LITTLE, TO_THUMB + 1, 5.), np.arange(-TO_BACK, TO_PALM + 1, 5.),
+                                                      np.arange(-25, 49, 5.), indexing="ij"))
+    (cs, ss), (cb, sb), (ct, st) = ((np.cos(np.radians(v)), np.sin(np.radians(v))) for v in (side, bend, tip))
+    handle = np.stack([st * cb * cs - ct * ss, st * cb * ss + ct * cs, st * sb])             # along the forearm, to the thumb, to the palm
+    strain = ((side + 5) / 32) ** 2 + ((bend + 6) / np.where(bend > -6, 22, 46)) ** 2 + ((tip - 22) / 34) ** 2
+    lon, lat = np.radians(np.arange(-180, 181, 6.))[:, None], np.radians(np.arange(-90, 91, 6.))
+    want = np.stack(np.broadcast_arrays(np.sin(lon) * np.cos(lat), np.cos(lon) * np.cos(lat), np.sin(lat)), -1)
+    miss = np.degrees(np.arccos(np.clip(want @ handle, -1, 1)))
+    j = ((miss / 4) ** 2 + strain).argmin(-1)
+    table = np.stack([side[j], bend[j], tip[j], strain[j], np.take_along_axis(miss, j[..., None], -1)[..., 0]], -1)
+    for _ in range(3):                                # take the steps out
+        q = np.pad(table[..., :3], ((1, 1), (1, 1), (0, 0)), "edge")
+        table[..., :3] = (4 * q[1:-1, 1:-1] + q[:-2, 1:-1] + q[2:, 1:-1] + q[1:-1, :-2] + q[1:-1, 2:]) / 8
+    return table
+
+
+def hold(along, thumb, palm):
+    """Look up a handle's direction in the table, blending between its cells."""
+    t = wrist_table()
+    x, y = (np.degrees(np.arctan2(along, thumb)) + 180) / 6, (np.degrees(np.arcsin(np.clip(palm, -1, 1))) + 90) / 6
+    i, j = np.clip(x.astype(int), 0, t.shape[0] - 2), np.clip(y.astype(int), 0, t.shape[1] - 2)
+    u, v = (x - i)[..., None], (y - j)[..., None]
+    return (1 - u) * ((1 - v) * t[i, j] + v * t[i, j + 1]) + u * ((1 - v) * t[i + 1, j] + v * t[i + 1, j + 1])
+
+
+def arm(k, to, pole, palm, blade, edge, trust, pace, smooth, loop, l1=.28, l2=.26):
+    """Elbow and forearm for the whole clip at once: the smoothest way through on which the wrist stays human.
+
+    Tries every elbow angle and every turn of the forearm on every frame, prices them, and keeps the cheapest path (dynamic programming).
+    All directions are in chest axes. to: shoulder to hand. pole, palm: where the elbow points and the palm faces (shorter counts less).
+    trust: how many degrees off cost one point, for the elbow, for turning to that palm, and for tilting the whole forearm to it.
+    blade, edge: where a held weapon points, and which way it is cutting (longer is faster).
+    Returns elbow and hand from the shoulder, where the elbow points, the forearm's turn in degrees, and how far short the hand falls."""
+    n = len(to)
+    trust = [np.broadcast_to(t, (n, 1))[:, :, None] for t in trust]
+    dist = np.clip(norm(to), abs(l1 - l2) + .02, (l1 + l2) * .992)            # never quite straight, or the elbow pops
+    d = unit(to)
+    c = ((l1 ** 2 + dist ** 2 - l2 ** 2) / (2 * dist))[:, None]               # the elbow lies on a circle round the line to the hand
+    h = np.sqrt(np.maximum(l1 ** 2 - c ** 2, 0))
+    u = np.empty((n, 3))                                                      # a direction across that line, carried along without spinning
+    u[0] = across(UP if abs(d[0] @ UP) < .9 else FWD, d[0])
+    for i in range(1, n):
+        u[i] = across(u[i - 1], d[i])
+    if loop:                                                                  # and back where it started, so that a loop closes
+        g = np.arctan2(np.cross(u[-1], u[0]) @ d[0], u[-1] @ u[0]) * np.linspace(0, 1, n)[:, None]
+        u = np.cos(g) * u + np.sin(g) * np.cross(d, u)
+    v = np.cross(d, u)
+    angles, rolls = np.radians(np.arange(0, 360, 6)), np.arange(-ROLL, ROLL + 1, 8.)
+    side = np.cos(angles)[:, None] * u[:, None] + np.sin(angles)[:, None] * v[:, None]                      # [frame, elbow, xyz]
+    mid = (d * c)[:, None] + side * h[:, None]
+    a = unit((d * dist[:, None])[:, None] - mid)[:, :, None]                                                # forearm: [frame, elbow, 1, xyz]
+    e = across(-mid[:, :, None], a)                                                                         # inside of the elbow
+    turn = np.radians(k * rolls)[:, None]
+    T = np.cos(turn) * e + np.sin(turn) * np.cross(a, e)                                                    # thumb side: [frame, elbow, roll, xyz]
+    N = k * np.cross(a, T)                                                                                  # out of the palm
+    want = pole - (pole * d).sum(-1, keepdims=True) * d                       # says little when it points along the arm
+    off = np.degrees(np.arccos(np.clip((side * unit(want)[:, None]).sum(-1), -1, 1)))
+    ribs = np.maximum(-mid[..., 0] * k - .02, 0) / .05 * (np.abs(mid[..., 2]) < .16)
+    cost = (np.clip(norm(want), .05, 1)[:, None] * (off / trust[0][:, 0]) ** 2 + 6 * ribs ** 2)[:, :, None] + (rolls / 120) ** 2
+    along = (palm[:, None, None] * a).sum(-1, keepdims=True)
+    flat = palm[:, None, None] - along * a                                    # turning the forearm only helps with this part
+    off = np.degrees(np.arccos(np.clip((N * unit(flat)).sum(-1), -1, 1)))
+    cost = cost + norm(flat) ** 2 * (off / trust[1]) ** 2
+    cost = cost + (np.degrees(np.arcsin(np.clip(along[..., 0], -1, 1))) / trust[2]) ** 2                    # the rest is up to the elbow
+    if blade is not None:
+        way = blade[:, None, None]
+        best = hold((way * a).sum(-1), (way * T).sum(-1), (way * N).sum(-1))
+        sd, bd = np.radians(best[..., :1]), np.radians(best[..., 1:2])
+        knuckles = across(np.cos(bd) * (np.cos(sd) * a + np.sin(sd) * T) + np.sin(bd) * N, way)             # the edge is on their side
+        cost = cost + best[..., 3] + (best[..., 4] / 6) ** 2 + 1.5 * (rolls / 80) ** 4
+        cost = cost + 9 * (norm(edge)[:, None, None] - (knuckles * edge[:, None, None]).sum(-1))
+    if not loop:
+        cost[[0, -1]] *= 50                                                   # see ends in solve()
+    gap = np.abs((np.degrees(angles[:, None] - angles) + 180) % 360 - 180)
+    A, B = (gap / (14 * pace)) ** 2, ((rolls[:, None] - rolls) / (32 * pace)) ** 2
+    order = np.r_[np.arange(n - 1), np.arange(n - 1), np.arange(n)] if loop else np.arange(n)               # a loop goes round three times, the middle one counts
+    best, back = cost[order[0]], []
+    for f in order[1:]:
+        r = best[:, :, None] + B                                              # the best roll to come from, then the best elbow
+        ri = r.argmin(1)
+        r = np.take_along_axis(r, ri[:, None], 1)[:, 0]
+        t = r[:, None] + A[:, :, None]
+        ei = t.argmin(0)
+        back.append((ei, ri))
+        best = np.take_along_axis(t, ei[None], 0)[0] + cost[f]
+    i, j = np.unravel_index(best.argmin(), best.shape)
+    path = [(i, j)]
+    for ei, ri in back[::-1]:
+        i = ei[i, j]
+        j = ri[i, j]
+        path.append((i, j))
+    i, j = np.array(path[::-1][n - 1:2 * n - 1] if loop else path[::-1]).T
+    # Slide off the grid to the bottom of the dip it found, or a slow move would tick from one step to the next
+    near = lambda x, y: cost[np.arange(n), (i + x) % len(angles), np.clip(j + y, 0, len(rolls) - 1)]
+    gi, gj = (near(1, 0) - near(-1, 0)) / 2, (near(0, 1) - near(0, -1)) / 2
+    hi, hj = np.maximum(near(1, 0) + near(-1, 0) - 2 * near(0, 0), 1e-6), np.maximum(near(0, 1) + near(0, -1) - 2 * near(0, 0), 1e-6)
+    hij = np.clip((near(1, 1) - near(1, -1) - near(-1, 1) + near(-1, -1)) / 4, -.9 * np.sqrt(hi * hj), .9 * np.sqrt(hi * hj))
+    di, dj = (np.clip(x / (hi * hj - hij ** 2), -1, 1) for x in (hij * gj - hj * gi, hij * gi - hi * gj))
+    swing = angles[i] + di * angles[1]
+    side = across(smooth(np.cos(swing)[:, None] * u + np.sin(swing)[:, None] * v, 10), d)
+    roll = np.clip(smooth((rolls[j] + dj * (rolls[1] - rolls[0]))[:, None], 4)[:, 0], -ROLL, ROLL)
+    return d * c + side * h, d * dist[:, None], side, roll, np.maximum(norm(to) - l1 - l2, 0)
+
+
 def solve(clip, chans, stepped=False):
-    n, loop, notes = clip["length"], clip.get("loop", False), []
+    n, loop, fps, notes = clip["length"], clip.get("loop", False), clip.get("fps", 30), []
+    ends = [] if loop else [0, n]                     # where other clips join: the same pose must give the same arm, whatever moves next to it
+    smooth = lambda y, lam, keep=ends: y if stepped else soften(y, lam * (fps / 30) ** 6, loop, keep)
 
     def sample(c):
         return curve(chans[c], n, loop, stepped) if c in chans else np.repeat([DEFAULTS[c]], n + 1, 0).astype(float)
+
+    def point(c, via):
+        """A direction over time, and how much it counts (0 to 1): elbows and palms are automatic before their first key and after a null."""
+        keys = chans.get(c, {})
+        given = [f for f in sorted(keys) if keys[f][0]]
+        if not given:
+            return np.zeros((n + 1, 3)), np.zeros((n + 1, 1))
+        last = {f: keys[max([g for g in given if g <= f], default=given[0])][0] for f in keys}
+        counts = ({} if loop else {0: ([0], "smooth")}) | {f: ([float(bool(v))], ease) for f, (v, ease) in keys.items()}
+        return (unit(smooth(aim({f: (gl(v), keys[f][1]) for f, v in last.items()}, n, loop, stepped, via), 1.2, keys)), curve(counts, n, loop, stepped))
 
     W, P = {}, {}                                     # world rotations and positions, per bone
     off = lambda child: REST[NAMES.index(child)] - REST[PARENT[NAMES.index(child)]]
@@ -185,32 +388,78 @@ def solve(clip, chans, stepped=False):
         place(ball)
         flat = (foot_a[:, :1] < 0).astype(float)      # toes stay flat when the heel lifts
         W[ball] = rot(foot_a * np.c_[flat, flat, np.ones(n + 1)])
-        # arms
-        hand, W[f"clavicle_{s}"] = f"hand_{s}", W["spine_03"]
+        # arms, worked out in chest axes: hand first, then shoulder, elbow, forearm and wrist
+        k, hand, spine, blade, edge = (1 if s == "l" else -1), f"hand_{s}", W["spine_03"], None, None
+        local = lambda v: turned(spine.transpose(0, 2, 1), v)
+        W[f"clavicle_{s}"] = spine
         place(f"clavicle_{s}")
         place(f"upperarm_{s}")
         sh = P[f"upperarm_{s}"]
-        blade = unit(gl(sample(f"blade_{s}"))) if f"blade_{s}" in chans else None
         if weapon.get("offhand") and s != main:       # second hand stays locked to the grip
-            tgt, blade = P[f"hand_{main}"] - main_blade * weapon["offhand"] / 100, main_blade
+            tgt, blade, edge = P[f"hand_{main}"] - main_blade * weapon["offhand"] / 100, main_blade, main_edge
         else:
             base = 0 if clip.get("hands_space") == "world" else chest
             tgt = base + gl(sample(hand)) / 100
             tgt = tgt if stepped else arc(tgt, sh, chans.get(hand, {}), hand, notes)
+            if f"blade_{s}" in chans:                 # the edge should lead the cut. Only near top speed: a wind-up is pulled back by the spine of the blade
+                blade = point(f"blade_{s}", UP + FWD / 2)[0]
+                v = np.gradient(tgt + blade * weapon.get("length", 90) / 100, axis=0) * fps * (not stepped)
+                speed = norm(np.cross(v, blade))[:, None]
+                edge = across(v, blade) * np.clip(3 * speed / max(speed.max(), 5) - 1, 0, 1)
+                edge[ends] = 0
         near = norm(tgt - sh) * 100
         if near.min() < 12:
             notes.append(f"TOO CLOSE  {hand} is {near.min():.0f} cm from its own shoulder at frame {int(near.argmin())}: an arm cannot fold that far and the elbow will pop. Keep 15 or more.")
-        pole = gl(sample(f"elbow_{s}"))
-        if f"elbow_{s}" not in chans:                 # raised hands push the elbow out and forward, or it flips overhead
-            lift = np.clip(unit(tgt - sh) @ UP + .3, 0, 1)[:, None]
-            pole = pole + lift * (out * 1.2 + FWD * 1.4)
-        pole = unit(np.einsum("fij,fj->fi", W["spine_03"], pole))
-        W[f"upperarm_{s}"], W[f"lowerarm_{s}"], P[f"lowerarm_{s}"], P[hand], short[hand] = limb(sh, tgt, pole, .28, .26, out, -FWD)
-        fore = unit(P[hand] - P[f"lowerarm_{s}"])
-        W[hand] = W[f"lowerarm_{s}"] if blade is None else basis(blade, unit(fore + .1 * pole)) @ basis(FWD, out).T
+        W[f"clavicle_{s}"] = spine @ shoulder(k, local(tgt - sh), smooth)
+        place(f"upperarm_{s}")
+        sh = P[f"upperarm_{s}"]
+        to = local(tgt - sh)
+        where = np.c_[np.ones(n + 1), to / .54 * [k, 1, 1]]
+        armed = blade is not None
+        (bent, bent_by), (facing, faced_by) = point(f"elbow_{s}", -UP), point(f"palm_{s}", -k * LEFT - UP / 2)
+        pole = unit(bent_by * bent + (1 - bent_by) * unit(where @ ELBOW * [k, 1, 1]))
+        palm = faced_by * facing                      # left alone, an empty hand turns over as it reaches forward, and a grip follows the blade
+        if not armed:
+            palm = palm + (1 - faced_by) * (where @ FACING - 3 * np.maximum(where[:, 3:] - .5, 0) * UP) * [k, 1, 1]
+        trust = 36 - (6 if armed else 22) * bent_by, 25 if armed else 15 - 3 * faced_by, 30 / np.maximum(faced_by, 1e-6)
+        el, wr, sd, roll, short[hand] = arm(k, to, pole, palm, local(blade) if armed else None, local(edge) if armed else None,
+                                            trust, 99 if stepped else 30 / fps, smooth, loop)
+        P[f"lowerarm_{s}"], P[hand] = sh + turned(spine, el), sh + turned(spine, wr)
+        a = unit(wr - el)
+        e = -across(sd, a)
+        thumb = lambda part: np.cos(np.radians(k * roll * part))[:, None] * e + np.sin(np.radians(k * roll * part))[:, None] * np.cross(a, e)
+        T = thumb(1)
+        N = k * np.cross(a, T)
+        if armed:
+            side, bend, tip = smooth(hold(*((local(blade) * v).sum(-1) for v in (a, T, N)))[:, :3], 5).T
+        else:                                         # a loose hand trails its forearm, a fist hardly does
+            style = clip.get("hands", {}).get(s, "fist" if "hit_start" in clip.get("events", {}) and not weapon else "relaxed")
+            *rest, late = HANDS[style]
+            v = np.gradient(turned(spine, a), axis=0) * fps * (not stepped)
+            lag = np.degrees(late * np.stack([(v * turned(spine, x)).sum(-1) for x in (N, T)], 1))
+            lag[[0, -1]] = (lag[0] + lag[-1]) / 2 if loop else 0
+            lag = 40 * np.tanh(lag / 40)
+            if style == "relaxed":                    # the wrist gives what turning the forearm cannot: a palm flat on a table, or held up to say stop
+                lag[:, 0] += faced_by[:, 0] * np.clip(np.degrees(np.arcsin(np.clip((facing * a).sum(-1), -1, 1))), -50, 50)
+            bend, side = (rest + smooth(sample(f"wrist_{s}") - lag, 5)).T
+            side, bend, tip = np.clip(side, -TO_LITTLE, TO_THUMB), np.clip(bend, -TO_BACK, TO_PALM), np.full(n + 1, 22.)
+        (cs, ss), (cb, sb), (ct, st) = ((np.cos(np.radians(v))[:, None], np.sin(np.radians(v))[:, None]) for v in (side, bend, tip))
+        fingers, knuckles = cb * (cs * a + ss * T) + sb * N, cs * T - ss * a
+        rest, held = basis(out, FWD).T, ct * knuckles + st * fingers
+        W[f"upperarm_{s}"] = spine @ basis(unit(el), sd) @ basis(out, -FWD).T
+        W[f"lowerarm_{s}"] = spine @ basis(a, thumb(.6)) @ rest             # the forearm takes most of its turn, the wrist joint the rest
+        W[hand] = spine @ basis(fingers, knuckles) @ rest
+        W[f"weapon_{s}"] = spine @ basis(held, fingers) @ basis(FWD, out).T
+        place(f"weapon_{s}")
+        held = turned(spine, held)
+        if armed:
+            miss = np.degrees(np.arccos(np.clip((held * blade).sum(-1), -1, 1)))
+            if miss.max() > 15 and (s == main or not weapon.get("offhand")):
+                notes.append(f"BLADE OUT OF REACH  {hand} would have to break its wrist to point the weapon that way at frame {int(miss.argmax())}, so it is {miss.max():.0f} deg off "
+                             f"({int((miss > 15).sum())} frames are more than 15 off). Move the hand, or turn the blade less there.")
         if s == main:
-            main_blade = blade
-            if weapon.get("offhand") and blade is None:
+            main_blade, main_edge = held if armed else None, edge
+            if weapon.get("offhand") and not armed:
                 fail(f"weapon.offhand needs blade_{main} keys")
     for b, gap in short.items():
         if gap.max() > .01:
@@ -265,17 +514,26 @@ def write_glb(path, clip, W, P):
         return len(accs) - 1
 
     verts, idx, joints = [], [], []                   # one box per bone: Unreal needs a skinned mesh to import a skeleton
+
+    def box(j, start, end, thick, wide):
+        axis = unit(end - start)
+        u = unit(np.cross(axis, FWD if abs(axis @ FWD) < .9 else UP))
+        v, n0 = np.cross(axis, u), len(verts)
+        verts.extend(c + (u * x * thick + v * y * wide) / 100 for c in (start, end) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1)))
+        joints.extend([[j, 0, 0, 0]] * 8)
+        idx.extend(n0 + i for i in (0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7))
+
     for j, b in enumerate(NAMES):
         kids = [c for c in NAMES if BONES[c][0] == b and c[:5] not in ("thigh", "clavi")]
-        if b == "root":
+        size = BONES[b][2]
+        if not size:
             continue
+        palm = b.startswith("hand")                   # flat, with a thumb, so that a turned hand looks turned
         end = gl(TIP[b]) / 100 if b in TIP else REST[NAMES.index(kids[0])]
-        axis = unit(end - REST[j])
-        u = unit(np.cross(axis, FWD if abs(axis @ FWD) < .9 else UP))
-        v, t, n0 = np.cross(axis, u), BONES[b][2] / 100, len(verts)
-        verts += [c + (u * x + v * y) * t for c in (REST[j], end) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-        joints += [[j, 0, 0, 0]] * 8
-        idx += [n0 + i for i in (0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7)]
+        box(j, REST[j], end, size / 2 if palm else size, size * 1.3 if palm else size)
+        if palm:
+            out = end - REST[j]
+            box(j, REST[j] + out * .2 + FWD * .03, REST[j] + out * .6 + FWD * .075, 1.2, 1.2)
     nodes = [{"name": b, "translation": (REST[j] - (REST[PARENT[j]] if j else 0)).tolist()} for j, b in enumerate(NAMES)]
     for j, p in enumerate(PARENT):
         if p >= 0:
@@ -438,8 +696,11 @@ ALIASES = {"root": ["root"], "pelvis": ["pelvis", "hips", "hip"], "head": ["head
            "chest": ["spine05", "spine03", "upperchest", "chest", "spine2", "spine003", "spine002"]}
 for s, side in (("l", "left"), ("r", "right")):
     for k, v in {"upperarm": "upperarm arm", "lowerarm": "lowerarm forearm", "hand": "hand", "thigh": "thigh upleg upperleg leg",
-                 "calf": "calf shin lowerleg leg", "foot": "foot", "ball": "ball toe toebase toes"}.items():
+                 "calf": "calf shin lowerleg leg", "foot": "foot", "ball": "ball toe toebase toes", "clavicle": "clavicle shoulder collar", "weapon": "weapon"}.items():
         ALIASES[f"{k}_{s}"] = [x for w in v.split() for x in (w + s, side + w)]
+    for k in ("index", "pinky"):
+        ALIASES[f"{k}_{s}"] = [f"{k}01{s}", f"{side}hand{k}1", f"{side}{k}proximal", f"{side}{k}1", f"{k}1{s}"]
+HELPERS = ("clavicle", "weapon", "index", "pinky")    # used to read the joints, not measured or drawn as body parts
 
 
 def find_bones(names):
@@ -456,6 +717,70 @@ def spans(mask):
     return [(int(a), int(b) - 1) for a, b in zip(e[::2], e[1::2])]
 
 
+# A wrist counts as broken past these: to the palm, to the back, to the thumb, to the little finger (degrees). Real strikes stay well inside.
+WRIST_LIMITS = 75, 70, 38, 45
+
+
+def joints(X, D, rest, B, fps):
+    """What positions cannot show: how far wrists bend, how forearms turn, whether shoulders help, whether elbows flip.
+
+    X: where each joint is. D: how far it is turned from the rest pose, in world axes. rest: where it rests. B: name -> joint.
+    The limits are set so that 20 motion-captured strikes pass. Returns facts, problems and each hand's axes for the pictures."""
+    R, bad, hands = [], [], {}
+    angle = lambda m: np.degrees(np.arccos(np.clip((np.trace(m, axis1=-2, axis2=-1) - 1) / 2, -1, 1)))
+    back = lambda m: np.swapaxes(m, -1, -2)
+    chest, fwd = B.get("chest", B["pelvis"]), unit(np.cross(rest[B["thigh_l"]] - rest[B["thigh_r"]], UP))
+    sides = [s for s in "rl" if {f"upperarm_{s}", f"lowerarm_{s}"} <= set(B)]
+    trip = {s: norm(np.ptp(turned(back(D[:, chest]), X[:, B[f"hand_{s}"]] - X[:, chest]), axis=0)) * 100 for s in sides}      # cm, seen from the chest
+    for s in sides:
+        k, (u, l, h) = (1 if s == "l" else -1), (B[f"{b}_{s}"] for b in ("upperarm", "lowerarm", "hand"))
+        # The hand's own axes: along the fingers, to the thumb, out of the palm. In the rest pose palms face down and thumbs
+        # forward, unless there are finger bones to tell.
+        f0 = unit(rest[h] - rest[l])
+        t0 = across(rest[B[f"index_{s}"]] - rest[B[f"pinky_{s}"]] if {f"index_{s}", f"pinky_{s}"} <= set(B) else fwd, f0)
+        fingers, thumb, palm = (D[:, h] @ v for v in (f0, t0, k * np.cross(f0, t0)))
+        fore = unit(X[:, h] - X[:, l])
+        hands[s] = fore, fingers, thumb, palm, across(D[:, l] @ t0, fore)
+        x, y, z = ((fore * v).sum(-1) for v in (fingers, thumb, palm))
+        bend, side = -np.degrees(np.arctan2(z, x)), -np.degrees(np.arctan2(y, np.hypot(x, z)))              # to the palm, to the thumb
+        inside, level = across(X[:, u] - X[:, l], fore), across(thumb, fore)
+        turn = np.degrees(np.arctan2((np.cross(inside, level) * fore).sum(-1), (inside * level).sum(-1))) * k
+        elbow = np.degrees(np.arccos(np.clip((unit(X[:, l] - X[:, u]) * fore).sum(-1), -1, 1)))
+        wrist = back(D[:, l]) @ D[:, h]
+        spin = angle(back(wrist[:-1]) @ wrist[1:]) * fps
+        line = unit(X[:, h] - X[:, u])
+        point = across(X[:, l] - X[:, u], line)
+        flip = np.degrees(np.arccos(np.clip((across(point[:-1], line[1:]) * point[1:]).sum(-1), -1, 1))) * fps * (np.minimum(elbow[1:], elbow[:-1]) > 40)
+        turn = turn[elbow > 15] if (elbow > 15).any() else np.zeros(1)                                      # a straight arm has no inside
+        shrug = np.ptp(angle(back(D[:, chest]) @ D[:, B[f"clavicle_{s}"]])) if f"clavicle_{s}" in B else None
+        R.append(f"wrist_{s}: {bend.min():.0f}..{bend.max():.0f} deg to the palm, {side.min():.0f}..{side.max():.0f} to the thumb; forearm turns {np.ptp(turn):.0f}; "
+                 f"hand spins up to {spin.max():.0f} deg/s on it" + (f"; shoulder moves {shrug:.0f}" if shrug is not None else ""))
+        palmward, backward, thumbward, little = WRIST_LIMITS
+        over = np.maximum.reduce([bend - palmward, -bend - backward, side - thumbward, -side - little])
+        if (over > 0).sum() > 1:
+            f = int(over.argmax())
+            bad.append(f"BROKEN WRIST  hand_{s} is bent {max(abs(bend[f]), abs(side[f])):.0f} deg at f{f}, further than a wrist goes, for {int((over > 0).sum())} frames: turn the forearm or move the hand, not the wrist")
+        if spin.max() > 1900:
+            bad.append(f"SPINNING HAND  hand_{s} spins {spin.max():.0f} deg/s on its forearm at f{int(spin.argmax())}: the forearm should carry the turn, spread over more frames")
+        if trip[s] > 25 and max(np.ptp(bend), np.ptp(side)) < 3 and np.ptp(turn) < 8:
+            bad.append(f"WELDED WRIST  hand_{s} travels {trip[s]:.0f} cm but never bends or turns: aim its palm (palm_{s}) at two or more keys")
+        if shrug is not None and shrug < 3 and trip[s] > 35 and trip[s] == max(trip.values()):
+            bad.append(f"LOCKED SHOULDER  shoulder_{s} stays still while hand_{s} travels {trip[s]:.0f} cm: it should go forward and up with the arm")
+        if flip.max() > 3500:
+            bad.append(f"ELBOW FLIPS  elbow_{s} swings round at {flip.max():.0f} deg/s at f{int(flip.argmax())}: keep the hand further from the shoulder there, or give the elbow a direction (elbow_{s})")
+    # Do the parts all stop on the same frame, like a robot? People finish hips first and hands last.
+    parts = [B[b] for b in ["chest", "head"] + [f"{b}_{s}" for b in ("upperarm", "lowerarm", "hand", "thigh", "calf") for s in "lr"] if b in B]
+    V = norm(np.gradient(X[:, parts], axis=0)) * fps * 100
+    top, near, stop = V.max(0), max(2, round(.2 * fps)), np.zeros_like(V, bool)
+    for f in range(1, len(V) - 1):
+        busy = np.maximum(V[max(0, f - near):f].max(0), V[f + 1:f + near + 1].max(0))
+        stop[f] = (top > 15) & (V[f] <= V[f - 1]) & (V[f] <= V[f + 1]) & (V[f] < .2 * top) & (busy > .3 * top)
+    crowd = stop.sum(1) >= .5 * max((top > 15).sum(), 1)
+    if stop.sum() >= 6 and stop[crowd].sum() > .6 * stop.sum():
+        bad.append(f"ROBOT STOPS  most of the body stops on the same frames ({', '.join(f'f{int(f)}' for f in np.flatnonzero(crowd))}): let the hips arrive 2 frames early, the chest 1, and the head and free hand 1-3 late")
+    return R, bad, hands
+
+
 def measure(path, loop=False, fps=None, events=None, weapon=None):
     """Returns (facts, problems, data for the pictures)."""
     if Path(path).suffix.lower() == ".bvh":
@@ -470,7 +795,7 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
     X, n, R, bad = M[..., :3, 3], len(M) - 1, [], []
     if n < 2:
         fail("the clip is shorter than 2 frames, nothing to measure")
-    key = [j for k, j in B.items() if k != "root"]
+    key = [j for k, j in B.items() if k != "root" and not k.startswith(HELPERS)]
     label = {j: k for k, j in B.items()}
     ms = lambda f: f"f{f} ({f * 1000 / fps:.0f} ms)"
     sp = lambda p: np.r_[norm(np.diff(p, axis=0)) * fps * 100, 0]          # cm/s leaving each frame
@@ -539,6 +864,9 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
             (abs((X[hit, B["foot_l"]] - X[hit, B["foot_r"]]) @ fwd) * 100, 20, "feet are only {:.0f} cm apart front to back (aim for 40)")) if value < least for text in [text.format(value)]]
         if len(weak) > 1:
             bad.append("ARM ONLY  the body is not behind this strike: " + "; ".join(weak))
+    square = lambda m: np.swapaxes(unit(np.swapaxes(m, -1, -2)), -1, -2)     # rotation without scale
+    facts, faults, hands = joints(X, square(M[..., :3, :3]) @ np.swapaxes(square(rest[:, :3, :3]), -1, -2), rest[:, :3, 3], B, fps)
+    R, bad = R + facts, bad + faults
     body = np.stack([sp(X[:, j]) for j in key]).max(0)[:-1]
     still = [(a, z) for a, z in spans(body < 8) if z - a >= 3]
     if still:
@@ -564,18 +892,19 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
             bad.append(f"HIT WINDOW MISSES THE SWING  {hand} is fastest at f{peaks[hand]}, window is f{a}-f{z}")
         if events.get("cancel", z) < z:
             bad.append(f"CANCEL BEFORE THE HIT  cancel is f{events['cancel']}, window is f{a}-f{z}: the attack could be cancelled before it lands")
-    return R, bad, (X, M, B, parent, n, fps, weapon)
+    return R, bad, (X, M, B, parent, n, fps, weapon, hands)
 
 
 # ---------- pictures ----------
 VIEWS = (("side", -90, 0), ("front 3/4", -35, 8), ("game cam", 180, 18))
 H = 230
+INK = {"_l": "#2f6fdb", "_r": "#e07b00"}
 
 
 def painter(data):
-    X, M, B, parent, n, fps, weapon = data
-    inv, links, tip = {j: k for k, j in B.items()}, [], None
-    for j in B.values():                              # nearest mapped ancestor, so twist and helper bones are skipped
+    X, M, B, parent, n, fps, weapon, hands = data
+    inv, links, tip = {j: k for k, j in B.items() if not k.startswith(HELPERS[1:])}, [], None
+    for j in inv:                                     # nearest mapped ancestor, so twist and helper bones are skipped
         p = parent[j]
         while p >= 0 and p not in inv:
             p = parent[p]
@@ -584,14 +913,18 @@ def painter(data):
     pts = X[:, list(B.values())].reshape(-1, 3)
     if weapon:
         h = B[f"hand_{weapon[0]}"]
-        tip = X[:, h] + M[:, h, :3, 2] * weapon[1] / 100
+        tip = X[:, h] + unit(M[:, B.get(f"weapon_{weapon[0]}", h), :3, 2]) * weapon[1] / 100
         pts = np.concatenate([pts, tip])
     pts = np.concatenate([pts, pts * [1, 0, 1]])
 
-    def view(az, el):
+    def camera(az, el):
+        """right, up, and towards the viewer"""
         a, e = np.radians(az), np.radians(el)
         c = np.array([np.sin(a), 0, np.cos(a)])
-        axes = np.stack([np.cross(UP, c), UP * np.cos(e) - c * np.sin(e)])
+        return np.stack([np.cross(UP, c), UP * np.cos(e) - c * np.sin(e), c * np.cos(e) + UP * np.sin(e)])
+
+    def view(az, el):
+        axes = camera(az, el)[:2]
         q = pts @ axes.T
         lo, hi = q.min(0) - .12, q.max(0) + .2
         k = H / (hi - lo)[1]
@@ -608,36 +941,78 @@ def painter(data):
         if f:
             d.line([o(p) for p in trail[max(0, f - 8):f + 1]], fill="#e5484d", width=2)
         for a, b in links:
-            d.line([o(X[f, a]), o(X[f, b])], fill={"_l": "#2f6fdb", "_r": "#e07b00"}.get(inv[b][-2:], "#30343b"), width=4)
+            d.line([o(X[f, a]), o(X[f, b])], fill=INK.get(inv[b][-2:], "#30343b"), width=4)
         if "head" in B:
             x, y = o(X[f, B["head"]] + UP * .08)
             d.ellipse([x - 8, y - 9, x + 8, y + 9], fill="#30343b")
         if weapon:
             d.line([o(X[f, B[f"hand_{weapon[0]}"]]), o(tip[f])], fill="#7a818c", width=3)
-    return view, draw
+
+    right, up, viewer = camera(*VIEWS[1][1:])
+
+    def close(d, s, f, x0, y0):
+        """One hand, large, from the front 3/4 view. Wrist faults are too small to see in the other pictures."""
+        if s not in hands:
+            return
+        fore, fingers, thumb, palm, level = (v[f] for v in hands[s])
+        o = lambda p: (x0 + p @ right * 520, y0 - p @ up * 520)
+        line = lambda a, b, fill, width: d.line([o(a), o(b)], fill=fill, width=width)
+
+        def forearm():                                # the white stripe is its thumb side: it should run towards the thumb
+            line(-fore * .12, -fore * .005, INK["_" + s], 13)
+            if level @ viewer > -.2:
+                line(level * .009 - fore * .115, level * .009 - fore * .02, "white", 2)
+
+        def grip():
+            if weapon and s == weapon[0]:
+                at = X[f, B.get(f"weapon_{s}", B[f"hand_{s}"])] - X[f, B[f"hand_{s}"]]
+                blade = unit(tip[f] - X[f, B[f"hand_{s}"]] - at)
+                line(at - blade * .05, at + blade * .12, "#555c66", 5)
+
+        def hand():                                   # the palm is light, the back of the hand dark, and a handle lies on the palm side
+            seen = palm @ viewer > 0
+            if not seen:
+                grip()
+            box = [thumb * .03, fingers * .085 + thumb * .042, fingers * .085 - thumb * .042, -thumb * .03]
+            d.polygon([o(p) for p in box], outline=INK["_" + s], fill="#fbe3c0" if seen else "#8d7355")
+            if seen:
+                grip()
+            line(fingers * .02 + thumb * .03, fingers * .06 + thumb * .065, "#d9b400", 6)
+
+        for part in (forearm, hand) if (fingers + fore) @ viewer > 0 else (hand, forearm):
+            part()
+
+    return view, draw, close
 
 
 def pictures(data, out, frames, labels, events):
     n, fps = data[4], data[5]
-    view, draw = painter(data)
+    view, draw, close = painter(data)
     vs = [(name, *view(az, el)) for name, az, el in VIEWS]
-    cw = max(150, max(w for _, _, w in vs))
-    sheet = Image.new("RGB", (70 + cw * len(frames), 34 + H * 3), "white")
+    cw, small = max(150, max(w for _, _, w in vs)), H // 2
+    sheet = Image.new("RGB", (70 + cw * len(frames), 34 + H * 3 + small * 2), "white")
     d = ImageDraw.Draw(sheet)
     for r, (name, proj, w) in enumerate(vs):
         d.text((4, 34 + H * r + H // 2), name, fill="#666")
         for c, f in enumerate(frames):
             draw(d, proj, f, 70 + cw * c + (cw - w) // 2, 34 + H * r)
+    for r, (s, name) in enumerate((("r", "right hand"), ("l", "left hand"))):
+        y = 34 + H * 3 + small * r + small // 2
+        d.text((4, y), name, fill="#666")
+        for c, f in enumerate(frames):
+            close(d, s, f, 70 + cw * c + cw // 2, y)
     for c, f in enumerate(frames):
         d.text((74 + cw * c, 4), f"f{f}  {f * 1000 / fps:.0f} ms\n{labels.get(f, '')}", fill="black")
     sheet.save(f"{out}_sheet.png")
     ims = []
     for f in range(n + 1):
-        im = Image.new("RGB", (sum(max(w, 150) for _, _, w in vs), H + 22), "white")
+        im = Image.new("RGB", (sum(max(w, 150) for _, _, w in vs) + 150, H + 22), "white")
         d, x = ImageDraw.Draw(im), 0
         for name, proj, w in vs:
             draw(d, proj, f, x, 22)
             x += max(w, 150)
+        for r, s in enumerate("rl"):
+            close(d, s, f, x + 75, 22 + small * r + small // 2)
         tag = "  ".join(k for k, v in events.items() if 0 <= f - v < 3)
         d.text((4, 4), f"f{f}/{n}  {f * 1000 / fps:.0f} ms   {tag}", fill="#c01820" if tag else "black")
         ims.append(im)
@@ -660,14 +1035,14 @@ def build(path, outdir, stepped=False):
     w, ev = clip.get("weapon"), clip.get("events", {})
     R, bad, data = measure(out + ".glb", clip.get("loop", False), clip.get("fps", 30), ev, w and (w.get("hand", "r"), w.get("length", 90)))
     if stepped:                                       # held poses jump by design, so only pose faults mean anything here
-        bad = [b for b in bad if not b.startswith(("POP", "FOOT SLIDE", "ARM LEADS", "EVERYTHING", "HIT WINDOW MISSES"))]
+        bad = [b for b in bad if not b.startswith(("POP", "FOOT SLIDE", "ARM LEADS", "EVERYTHING", "HIT WINDOW MISSES", "SPINNING", "ELBOW FLIPS", "ROBOT STOPS"))]
     pictures(data, out, sorted({k["frame"] for k in clip["keys"]}), {k["frame"]: k.get("name", "") for k in clip["keys"]}, ev)
     return R, bad, notes, out
 
 
 def kimodo_bvh(path, data):
     """Test helper: write a measured clip the way Kimodo does (still Root, travel on Hips, its joint names, no End Sites)."""
-    X, M, B, parent, n, fps, _ = data
+    X, M, B, parent, n, fps, *_ = data
     theirs = {"root": "Root", "pelvis": "Hips", "spine_01": "Spine1", "spine_02": "Spine2", "spine_03": "Chest", "neck_01": "Neck1", "head": "Head"}
     for s, side in (("l", "Left"), ("r", "Right")):
         theirs |= {f"{a}_{s}": side + b for a, b in (("clavicle", "Shoulder"), ("upperarm", "Arm"), ("lowerarm", "ForeArm"), ("hand", "Hand"),
@@ -683,13 +1058,95 @@ def kimodo_bvh(path, data):
             r = np.eye(3) if j == 0 else M[f, j, :3, :3] if j == 1 else M[f, p, :3, :3].T @ M[f, j, :3, :3]
             row.extend([] if j > 1 else X[f, j] * 100 * j)
             row.extend(np.degrees([np.arctan2(r[1, 0], r[0, 0]), -np.arcsin(np.clip(r[2, 0], -1, 1)), np.arctan2(r[2, 1], r[2, 2])]))
-        for c in (c for c, q in enumerate(PARENT) if q == j):
+        for c in (c for c, q in enumerate(PARENT) if q == j and NAMES[c] in theirs):
             joint(c)
         out.append("}")
 
     joint(0)
     out.extend(["MOTION", f"Frames: {n + 1}", f"Frame Time: {1 / fps}"] + [" ".join(map(str, r)) for r in rows])
     Path(path).write_text("\n".join(out))
+
+
+def joint_tests(run, tmp):
+    """The arms: controls do what they say, joints stay human, and every joint fault is noticed when it is put in by hand."""
+    faults = ("BROKEN WRIST", "SPINNING HAND", "WELDED WRIST", "LOCKED SHOULDER", "ELBOW FLIPS", "ROBOT STOPS")
+    apart = lambda a, b: np.degrees(np.arccos(np.clip((a * b).sum(-1), -1, 1)))
+    load = lambda out: measure(out + ".glb")[2]
+    both = lambda f, p, **more: {"frame": f, "pose": {"hand_l": p, "hand_r": [p[0], -p[1], p[2]]} | more}
+    plain = {"weapon": {}, "events": {}, "length": 20}
+
+    # every example is clean, because people and Claude copy them
+    for path in sorted((Path(__file__).resolve().parents[1] / "references" / "examples").glob("*.json")):
+        _, bad, notes, _ = build(path, tmp)
+        assert not bad and not notes, (path.name, bad, notes)
+
+    # left and right are mirror images, and the frame rate changes nothing
+    shove = [both(0, [20, -14, -14], hips=[0, 0, 88]), both(8, [50, -8, 0], hips=[16, 0, 84]), both(20, [20, -14, -14], hips=[0, 0, 88])]
+    X, _, B, *_ = load(run("shove", keys=shove, **plain)[3])
+    for b in ("upperarm", "lowerarm", "hand"):
+        assert np.abs(X[:, B[f"{b}_l"]] * [-1, 1, 1] - X[:, B[f"{b}_r"]]).max() < .01, f"left and right {b} are not mirror images"
+    fast = [k | {"frame": k["frame"] * 2} for k in shove]
+    X2 = measure(run("shove60", keys=fast, **plain | {"length": 40, "fps": 60})[3] + ".glb", fps=60)[2][0]
+    assert norm(X2[::2] - X).max() < .03, f"60 fps moves differently from 30: {norm(X2[::2] - X).max() * 100:.1f} cm"
+
+    # palms and wrists go where they are told
+    _, bad, _, out = run("palms", keys=[both(0, [38, -14, -14], palm_l="down", palm_r="down"), both(10, [38, -14, -14], palm_l="up", palm_r="up"),
+                                        both(20, [38, -14, -14], palm_l="in", palm_r=[0, -1, 0])], **plain)
+    for s, k in (("l", -1), ("r", 1)):
+        palm = load(out)[7][s][3]
+        for f, way in ((0, -UP), (10, UP), (20, k * LEFT)):
+            assert apart(palm[f], way) < 30, f"palm_{s} is {apart(palm[f], way):.0f} deg off at frame {f}"
+    assert not any(b.startswith(faults[:2]) for b in bad), bad
+    flex = lambda deg: run("wrist", keys=[both(0, [45, -16, 5], wrist_l={"bend": deg}, wrist_r={"bend": deg})], **plain)[0]
+    ends = [[float(line.split(": ")[1].split("..")[0]) for line in flex(deg) if line.startswith("wrist_")] for deg in (30, -30, -300)]
+    assert np.allclose(np.subtract(ends[0], ends[1]), 60, atol=2) and np.allclose(ends[2], -TO_BACK, atol=2), ends
+
+    # the same pose gives the same arm, whatever comes before or after, so clips can be joined
+    guard = {"hand_r": [30, 6, -26], "blade_r": [.55, -.1, .8]}
+    sword = plain | {"weapon": {"hand": "r", "length": 90}}
+    swing = [{"frame": f, "pose": p} for f, p in ((0, guard), (6, {"hand_r": [6, 26, 30], "blade_r": [-.8, .3, .5]}), (10, {"hand_r": [46, 0, -16], "blade_r": [1, -.1, .2]}), (20, guard))]
+    M = load(run("swing", keys=swing, **sword)[3])[1]
+    turn = M[0, B["hand_r"], :3, :3].T @ M[-1, B["hand_r"], :3, :3]
+    assert np.degrees(np.arccos((np.trace(turn) - 1) / 2)) < 12, "a clip that ends on its first pose must end with the same hand"
+
+    # a blade nobody could hold that way is reported, and the wrist stays whole
+    wild = [{"frame": f, "pose": {"hand_r": [40, 10, 0], "blade_r": b}} for f, b in ((0, [1, 0, 1]), (6, [-1, 1, 0]), (12, [0, 0, -1]), (20, [1, 0, 1]))]
+    _, bad, notes, _ = run("wild", keys=wild, **sword)
+    assert any("BLADE OUT OF REACH" in x for x in notes) and not any("BROKEN" in b for b in bad), (notes, bad)
+
+    # a loop closes, also when the hand goes all the way round
+    wheel = [{"frame": 5 * i, "pose": {"hand_r": [30 * np.cos(a), 30, 5 + 30 * np.sin(a)]}} for i, a in enumerate(np.linspace(0, 2 * np.pi, 9))]
+    _, bad, _, out = run("wheel", keys=wheel, **plain | {"length": 40, "loop": True})
+    X = load(out)[0]
+    step = norm(np.diff(np.concatenate([X[:-1], X[:2]]), axis=0)).max(1)
+    assert not any(b.startswith(("LOOP POPS", "ELBOW")) for b in bad) and step[-2:].max() < 1.5 * step[:-2].max(), (bad, step)
+
+    # what cannot be done is refused, not ignored
+    for pose in ({"palm_r": "sideways"}, {"wrist_r": {"twist": 5}}, {"wrist_r": {"bend": 5}, "blade_r": [1, 0, 0]}):
+        try:
+            run("refused", keys=[{"frame": 0, "pose": pose}], **plain)
+            raise AssertionError(f"{pose} must be refused")
+        except SystemExit:
+            pass
+
+    # each check fires when its fault is put into the good punch (which passed above)
+    X, M, B, _, n, fps, _, hands = load(str(tmp / "cross_punch"))
+    D, u, l, h = M[..., :3, :3], B["upperarm_r"], B["lowerarm_r"], B["hand_r"]
+
+    def bend(x, d): d[5:9, h] = d[5:9, h] @ rot(np.array([[0, 100., 0]]))[0]
+    def spin(x, d): d[6:, h] = d[6:, h] @ rot(np.array([[100., 0, 0]]))[0]
+    def weld(x, d): d[:, h] = basis(hands["r"][0], unit(x[:, u] - x[:, l])) @ basis(-LEFT, FWD).T
+    def lock(x, d): d[:, B["clavicle_r"]] = d[:, B["chest"]]
+
+    def flip(x, d):
+        line = unit(x[3:, h] - x[3:, u])
+        x[3:, l] = 2 * (x[3:, u] + ((x[3:, l] - x[3:, u]) * line).sum(-1, keepdims=True) * line) - x[3:, l]
+    for name, fault in zip(faults, (bend, spin, weld, lock, flip)):
+        x, d = X.copy(), D.copy()
+        fault(x, d)
+        assert name in " ".join(joints(x, d, REST, B, fps)[1]), f"{name} was put in but not noticed"
+    march = [both(f, [20 + 25 * u, -20, -20 + 30 * u], hips=[10 * u, 0, 92 - 14 * u], chest_rot={"turn": 40 * u, "lean": 20 * u}) for f, u in ((0, 0), (7, 1), (14, 0), (21, 1), (28, 0))]
+    assert any("ROBOT STOPS" in b for b in run("march", keys=march, **plain | {"length": 28})[1]), "a body that stops all at once must be flagged"
 
 
 def selftest():
@@ -713,9 +1170,9 @@ def selftest():
         _, _, data = measure(out + ".glb")
         X, M, B = data[:3]
         kimodo_bvh(tmp / "kimodo.bvh", data)
-        _, _, (X2, M2, B2, _, n2, fps2, _) = measure(tmp / "kimodo.bvh")
-        assert (n2, fps2, set(B2)) == (20, 30, set(B)), (n2, fps2, set(B) ^ set(B2))
-        for b in set(B) - {"root"}:
+        _, _, (X2, M2, B2, _, n2, fps2, *_) = measure(tmp / "kimodo.bvh")
+        assert (n2, fps2, set(B2)) == (20, 30, set(B) - {"weapon_l", "weapon_r"}), (n2, fps2, set(B) ^ set(B2))
+        for b in set(B2) - {"root"}:
             assert np.allclose(X2[:, B2[b]], X[:, B[b]], atol=1e-4) and np.allclose(M2[:, B2[b], :3, :3], M[:, B[b], :3, :3], atol=1e-4), f"{b} moved in the .bvh round trip"
         (tmp / "cut.bvh").write_text((tmp / "kimodo.bvh").read_text().rsplit("\n", 1)[0])
         try:
@@ -727,7 +1184,7 @@ def selftest():
         assert np.allclose(at("ball_l", 13), [30, -12, 2], atol=.2), at("ball_l", 13)
         assert np.allclose(at("pelvis", 10), [12, 0, 84], atol=.2), at("pelvis", 10)
         assert at("hand_r", 0)[1] > 0 > at("foot_l", 0)[1], "right is +, left is -"
-        assert np.allclose(M[10, B["hand_r"], :3, 2], FWD, atol=.02), "blade should point forward at frame 10"
+        assert M[10, B["weapon_r"], :3, 2] @ FWD > .98, "blade should point forward at frame 10"
         assert np.allclose(norm(X[:, B["hand_r"]] - X[:, B["hand_l"]]) * 100, 20, atol=.5), "off hand must stay on the grip"
         assert np.allclose(rot(np.array([[30., 0, 0]]))[0] @ UP, [0, np.cos(np.pi / 6), .5]), "lean goes forward"
         assert (rot(np.array([[0., 0, 30]]))[0] @ FWD)[0] < 0, "turn goes right"
@@ -748,6 +1205,7 @@ def selftest():
             pass
         stiff[1]["pose"]["hand_r"] = [0, 18, -4]
         assert any("TOO CLOSE" in x for x in run("folded", keys=stiff, weapon={}, events={})[2]), "a hand inside the shoulder must be flagged"
+        joint_tests(run, tmp)
     print("selftest ok")
 
 

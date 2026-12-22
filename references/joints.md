@@ -1,0 +1,123 @@
+# Hands, wrists, elbows and shoulders
+
+Stiff clips usually fail in the arms: the hand travels but keeps one angle, the shoulder stays bolted to the chest, and everything stops at once. Read this page before posing a strike, a swing or a reach. Contents: [How an arm works](#how-an-arm-works) · [What to set](#what-to-set-and-what-to-leave) · [Empty-hand poses](#empty-hand-poses) · [Weapon poses](#weapon-poses) · [Nothing stops together](#nothing-stops-together) · [Look at the hands](#look-at-the-hands) · [Messages](#messages)
+
+## How an arm works
+
+Work from the shoulder out.
+
+1. **Shoulder.** It goes with the hand: forward on a punch, back on a pull, up under a raised arm.
+2. **Elbow.** It only bends, like a hinge. Where it points is a choice: down in a guard, level with the fist in a hook.
+3. **Forearm.** It does the turning, from palm up to palm down, and it turns *during* the move, not before it.
+4. **Wrist.** It only bends, and not far. It never spins.
+
+So turning a hand is the forearm's job, and the wrist adds a small bend on top. Two things give a clip away: a wrist that is dead straight from start to end, and a wrist that does the forearm's turning.
+
+| | Average adult | The most `motion.py` will do |
+|---|---|---|
+| Forearm, from thumb up to palm up or palm down | 80 / 80 | 80 / 80 |
+| Wrist to the palm / to the back | 70 / 60 | 60 / 55 |
+| Wrist to the thumb / to the little finger | 20 / 30 | 20 / 30 |
+
+## What to set and what to leave
+
+The script plans the shoulder, elbow, forearm and wrist over the whole move. Leave them alone until you have seen the result, with one exception: **aim the palm of an empty hand at each important pose.** It cannot be guessed. In 20 motion-captured strikes, neither the place of the hand nor its speed told how far the forearm was turned, because that is technique.
+
+- `palm_l`, `palm_r`: `in` (towards the other hand), `out`, `down`, `up`, `back` (towards yourself), `forward`, or a direction in between. Two poses with different palms are what makes a forearm turn.
+- `elbow_l`, `elbow_r`: only when the technique needs it, as in a hook. Write `null` at a later key to give it back to the script, or it stays out for the rest of the clip.
+- `wrist_l`, `wrist_r`: an accent. Cock a fist 5-10 back in the load, and let it give 5-15 to the palm just after contact.
+- `hands`: a `fist` stays firm. A `relaxed` hand trails its forearm a little, and bends at the wrist to meet the palm you asked for, such as a stop sign or a hand flat on a table.
+- **With a weapon, `blade` decides the forearm and the wrist.** Add a palm there only to roll the blade, for example to show its flat side to the camera.
+
+## Empty-hand poses
+
+Built with the script and checked on a mannequin. The left foot is ahead. To mirror one, swap `l` and `r` and change the sign of every *right* number, `tilt` and `turn`.
+
+| Pose | Chest `turn` | Hand | Palm | Elbow |
+|---|---|---|---|---|
+| Guard | 40 | right `[6, 28, 7]`, left `[37, -13, 5]` | `in` | |
+| Jab | 65 | left `[67, -4, 8]` | `[0, 0.4, -1]` | |
+| Cross | -50 | right `[66, 5, 7]` | `[0, -0.4, -1]` | |
+| Lead hook | 50 | left `[48, 2, 8]` | `back` | `[-0.3, -1, 0.1]` |
+| Rear hook | -45 | right `[46, -4, 8]` | `back` | `[-0.3, 1, 0.1]` |
+| Uppercut | -40 | right `[42, 3, 12]` | `back` | `[-0.2, 0.3, -1]` |
+| Body shot | -48 | right `[58, 4, -26]` | `[0, -0.6, -1]` | |
+| Hammer fist, raised | 40 | right `[-6, 26, 38]` | `in` | `[0.4, 1, 0]` |
+| Hammer fist, lands | -30 | right `[48, 6, -8]` | `in` | `[-0.2, 0.5, -1]` |
+| High block | 10 | left `[26, -2, 20]` | `forward` | `[0.3, -1, -0.3]` |
+| Push, or "stop" | 0 | right `[54, 16, -4]`, left `[54, -16, -4]` | `forward` | |
+| Carry a tray | 0 | right `[34, 22, -22]`, left `[34, -22, -22]` | `up` | |
+
+**Hands do not turn with the chest, so turn them yourself.** This is the usual reason for an elbow that sticks out. A fist belongs in front of its own shoulder. If the chest turns and the numbers stay, the fist ends up in front of the breastbone. The same right guard hand, for different turns of the chest:
+
+| Chest `turn` | -50 | -20 | 0 | 20 | 40 | 60 |
+|---|---|---|---|---|---|---|
+| Right hand `[forward, right]` | `[28, -5]` | `[27, 9]` | `[22, 18]` | `[15, 24]` | `[5, 28]` | `[-5, 28]` |
+
+For any hand *a* ahead of the chest and *b* to its right, with the chest turned *t*: forward = *a* cos *t* - *b* sin *t*, right = *a* sin *t* + *b* cos *t*.
+
+## Weapon poses
+
+- A handle crosses the palm. A relaxed hand holds the blade 45-90 degrees away from the forearm. The wrist can bring it down to about 15-20, and never points it back along the arm.
+- **Place the hand so that the forearm helps.** A level blade needs the elbow *behind* the hand, not under it, so reach further forward or lower the hand.
+- When a cut lands, the arm is almost straight and the blade still points 20-30 degrees above level. The tip drops afterwards, as the hands come down.
+- The edge leads a fast cut by itself.
+
+| One-handed pose | Chest `turn` | `hand_r` | `blade_r` |
+|---|---|---|---|
+| Ready | 25 | `[30, 22, -20]` | `[0.6, -0.25, 0.75]` |
+| Wind-up, right side | 50 | `[-6, 40, 22]` | `[-0.55, 0.3, 0.75]` |
+| Cut lands | -25 | `[54, 4, -10]` | `[0.85, -0.3, 0.42]` |
+| Cut finishes, low left | -45 | `[32, -24, -30]` | `[0.35, -0.85, -0.35]` |
+| Wind-up, left side | -45 | `[26, -24, 4]` | `[-0.3, -0.55, 0.8]` |
+| Backhand lands | 15 | `[50, 16, -12]` | `[0.8, 0.25, 0.5]` |
+| Backhand finishes | 45 | `[22, 46, -20]` | `[0.35, 0.9, -0.1]` |
+| Thrust | -50 | `[70, 4, -8]` | `[1, -0.1, 0.1]` |
+| Block overhead | 5 | `[30, 22, 22]` | `[0.15, -1, -0.15]` |
+| Resting on the shoulder | 20 | `[16, 26, -14]` | `[-0.55, 0.1, 0.85]` |
+
+For two hands on one handle, start from [greatsword_heavy.json](examples/greatsword_heavy.json).
+
+## Nothing stops together
+
+- When the body changes direction, the hips turn round first, the chest 1-2 frames later, then the striking hand, and the free hand and head last. The same goes for settling.
+- **Let the hips scoop.** Keep them sinking or drifting sideways while they reverse. They carry the chest, head and legs, so hips that stop dead stop the whole body, whatever the arms do.
+- The free hand pulls back, and its key comes 1-2 frames after the contact.
+- One shared stop at the contact is fine. It reads as impact.
+
+[cross_punch.json](examples/cross_punch.json) does all of this.
+
+## Look at the hands
+
+The two bottom rows of the sheet show each hand, large, from the front 3/4 view. The palm is light, the back of the hand is dark, the thumb is yellow, and the white stripe is the thumb side of the forearm. At each key pose ask:
+
+1. Does the palm face where a person's would? Do the move yourself and look at your hand.
+2. Is it a different side of the hand in the guard and at the contact? If not, the forearm never turned.
+3. Does the stripe run towards the thumb? If not, the wrist is doing the forearm's job.
+4. Is the wrist slightly bent, without a sharp corner?
+
+## Messages
+
+| Message | What to do |
+|---|---|
+| BLADE OUT OF REACH | Move the hand so that the forearm points nearer to where the blade should go, or turn the blade less |
+| BROKEN WRIST | Turn the forearm or move the hand. In your own clip, aim the palm or take out some `wrist` |
+| SPINNING HAND | Start the turn earlier and spread it over more frames |
+| WELDED WRIST | Aim the palm at two or more poses, differently |
+| LOCKED SHOULDER | Only in clips made elsewhere: turn the shoulder bone (clavicle) with the reach |
+| ELBOW FLIPS | Keep the hand 15 cm or more from its shoulder, or key the elbow around that frame |
+| ROBOT STOPS | See [Nothing stops together](#nothing-stops-together) |
+
+In a clip made elsewhere, the first repair for a broken or spinning wrist is to move the turn from the hand bone to the forearm bone.
+
+These checks were set so that 20 motion-captured strikes pass them all. Passing is the least a clip should do. It does not mean the hands look good, so look at them.
+
+## Sources
+
+- Brian LeMay, [Successive breaking of joints](https://brianlemay.com/Pages/animationschool/animation/1stsemesteranimation/successivebreaking.html): shoulder, elbow, wrist, fingers
+- Animated Spirit, [Arms and hands](https://animatedspirit.com/arms-hands): shoulders drive the arms, and are often under-animated
+- AnimSchool, [on hands](https://blog.animschool.edu/?p=1069): "a perfectly straight wrist breaks the illusion of life"
+- Expert Boxing, [Corkscrew punch](https://expertboxing.com/corkscrew-punch-technique): the turn starts at the shoulder and elbow, during the punch
+- Guy Windsor, [You're holding the sword wrong](https://guywindsor.net/2022/02/youre-holding-the-sword-wrong-heres-why/): the handle moves in the grip when the arm reaches out
+- 80 Level, [Weapon attacks in God of War](https://80.lv/articles/tips-on-weapon-attack-animation-from-god-of-war-animator): turning the blade so more of it shows
+- Australian DVA, [Average ranges of joint movement](https://clik.dva.gov.au/revocation-garp-4/medical-impairment/part-system-specific-assessment/chapter-3-impairment-spine-and-limbs/part-35-ranges-joint-movement/table-351-average-ranges-joint-movements)
