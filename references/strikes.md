@@ -60,6 +60,21 @@ Every strike below stands on the same step, give or take a few cm, so you can sw
 
 End on the first pose, with one travel added to the hips, both feet and `root`. Then any strike with the same guard can follow any other.
 
+## From the stance and back
+
+While nobody attacks, the game plays a fight stance such as [stance.json](examples/stance.json). It is rarely the guard of the strike: the feet stand closer together, or the hands are higher. Then the feet slide while the game blends from one to the other. So name the stance in the clip:
+
+```json
+{"name": "jab", "stance": "../stance/clip.json", "...": "everything else as before"}
+```
+
+The strike now starts in exactly that pose and comes back to it. Change the stance later, build again, and every strike follows. This works for kicks, combos and weapons too.
+
+- **The hit stays as it is,** and so does the load. The front foot still lands where you put it. From a shorter stance it steps further, and the body ends up further on: with this stance the jab travels 60 cm instead of 46.
+- The stance needs the same foot in front, and the same weapon. If it has no weapon, the arm with the weapon keeps its own pose.
+- A clip that does not come back to its guard, such as the first half of a combo in two files, only starts in the stance.
+- A stance that is much wider or lower can pull the back foot out of reach at the hit. The builder says so. Lift that foot earlier or bring its spot forward.
+
 ## Eleven strikes to start from
 
 Each one is a finished clip, free of problems and checked on a mannequin. **Copy the closest file and change it.** Numbers in pairs are the load, then the hit. The hand is at the load, one frame before, and at the hit.

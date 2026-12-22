@@ -4,7 +4,7 @@
   {"frame": 0, "name": "ready", "pose": {
     "root": [0, 0], "hips": [0, 0, 86], "hips_rot": {"turn": 12, "lean": 3}, "chest_rot": {"turn": 18, "lean": 14}, "head_rot": {"turn": 4, "lean": 8},
     "foot_l": [34, -14, 0], "foot_l_rot": {"turn": 6}, "foot_r": [-26, 17, 0], "foot_r_rot": {"turn": 35, "lean": 10},
-    "hand_l": [34, -12, -12], "palm_l": "in", "hand_r": [20, 22, -12], "palm_r": "in"}},
+    "hand_l": [34, -12, -12], "palm_l": "in", "wrist_l": {}, "hand_r": [20, 22, -12], "palm_r": "in", "wrist_r": {}}},
   {"frame": 2, "pose": {"root": [0, 0], "hips": [-6, 0, 81], "hips_rot": {"turn": 10, "lean": -2}}},
   {"frame": 3, "pose": {"foot_l": [34, -14, 0], "foot_l_rot": {"turn": 6}}},
   {"frame": 5, "name": "load", "ease": "accelerate", "pose": {

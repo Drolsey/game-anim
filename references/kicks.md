@@ -67,7 +67,7 @@ A planted foot is held to the floor by `foot_r_rot`. A foot in the air hangs on 
 
 ## Five kicks to start from
 
-Each one is a finished clip, free of problems and checked on a mannequin, from the same guard as the [eleven strikes](strikes.md#eleven-strikes-to-start-from). **Copy the closest file and change it.** Numbers in pairs are the fold, then the hit.
+Each one is a finished clip, free of problems and checked on a mannequin, from the same guard as the [eleven strikes](strikes.md#eleven-strikes-to-start-from), and with `stance` they start and end in [the stance of your game](strikes.md#from-the-stance-and-back). **Copy the closest file and change it.** Numbers in pairs are the fold, then the hit.
 
 | Kick | Frames | Hips up | Hips `turn` | Chest `turn` | Chest `lean` | Standing foot `turn` | Foot | What makes it this kick |
 |---|---|---|---|---|---|---|---|---|

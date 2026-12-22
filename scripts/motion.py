@@ -9,6 +9,7 @@ Maths runs in glTF space: metres, Y up, +Z forward, +X = the character's LEFT.
 """
 import argparse, json, struct, sys
 from functools import lru_cache
+from itertools import takewhile
 from pathlib import Path
 
 import numpy as np
@@ -148,7 +149,100 @@ def read_clip(path):
     for name, frame in clip.get("events", {}).items():
         if not 0 <= frame <= clip["length"]:
             fail(f"event '{name}' at frame {frame} is outside the clip")
+    if "stance" in clip:
+        join(clip, chans, Path(path).parent / clip["stance"])
     return clip, chans
+
+
+def style(clip, s):
+    """The shape of a hand that has no keys for it."""
+    return clip.get("hands", {}).get(s, "fist" if windows(clip.get("events")) and not clip.get("weapon") else "relaxed")
+
+
+def join(clip, chans, path):
+    """Let a clip start in the game's own fight stance, and end there too if it comes back to its guard. The strike in between stays as it is.
+
+    The body keeps the pose of the stance until the clip moves it, and gets back to it where the clip gets back to its guard. The front foot
+    still lands where the clip puts it, so after a step from a shorter stance the body ends up a little further on."""
+    if clip.get("loop"):
+        fail("a loop never ends, so it cannot start in a stance and return to it: remove one of the two")
+    if not path.is_file():
+        fail(f"there is no stance at {path}. Write where it is as seen from the folder of the clip")
+    if "stance" in json.loads(path.read_text(encoding="utf-8")):
+        fail(f"{path} names a stance itself, so it is not one")
+    stance, theirs = read_clip(path)
+    if clip.get("hands_space") != stance.get("hands_space"):
+        fail("the clip and its stance need the same hands_space")
+    n, weapon, hits = clip["length"], clip.get("weapon", {}), windows(clip.get("events"))
+    lo, hi = (max(1, hits[0][1]), min(n - 1, max(z for *_, z in hits))) if hits else (n // 3, n - n // 3)      # what matters happens between these
+    feet, manner = ("foot_l", "foot_r"), ("palm", "elbow", "wrist", "fingers")
+    places = ("root", "hips", *feet) + (("hand_l", "hand_r") if clip.get("hands_space") == "world" else ())      # in the world, so they travel
+
+    def keys_of(clip, chans, c):
+        """The keys of a control. If it has none: what it does by itself."""
+        if c in chans:
+            return chans[c]
+        if c == "chest_rot":
+            return keys_of(clip, chans, "hips_rot")
+        return {0: (HANDS[style(clip, c[-1])] if c.startswith("fingers") else DEFAULTS[c], "smooth")}
+
+    def alone(c):
+        """What the stance has no say in: how the root turns, how a foot hangs in the air, and an arm that holds a weapon in only one of the two."""
+        part, s = c[:-2], c[-1]
+        if part not in ("hand", "blade", *manner):
+            return c == "root_turn" or part == "ankle"
+        armed, there = (f"blade_{s}" in ch for ch in (chans, theirs))
+        return (f"hand_{s}" not in theirs or armed != (armed and there) or (part == "blade" and not armed) or (armed and part in ("wrist", "fingers"))
+                or (weapon.get("offhand") and s != weapon.get("hand", "r")))
+
+    def near(c, a, b):
+        if a is None or b is None:
+            return a is b
+        a, b = (np.nan_to_num(np.array(v, float)) for v in (a, b))
+        return norm(unit(a) - unit(b)) < .1 if c.startswith(("palm", "elbow", "blade")) else np.abs(a - b).max() < 3
+
+    def shifted(v, was, now):
+        """A value that was close to one pose, just as close to another. A tilt that the stance leaves to the builder is left to it here too."""
+        v, was, now = (np.array(x, float) for x in (v, was, now))
+        return np.where(np.isnan(now) | np.isnan(v), now, v + now - np.nan_to_num(was)).tolist()
+
+    def moved(c, v, travel):
+        """The same pose where the clip ends: further on, and after a spin a full turn later."""
+        if c in places:
+            return np.add(v, [*travel, 0][:len(v)]).tolist()
+        return np.add(v, [0, 0, 360 * round((last[c][2] - first[c][2]) / 360)]).tolist() if c.endswith("_rot") else v
+
+    old = {c: keys_of(clip, chans, c) for c in sorted({"root", "hips", *feet, "fingers_l", "fingers_r", *chans, *theirs}) if not alone(c)}
+    first, last = ({c: k[pick(k)][0] for c, k in old.items()} for pick in (min, max))
+    pose = {c: k[min(k)][0] for c, k in ((c, keys_of(stance, theirs, c)) for c in old)}
+    ahead = [v["foot_l"][0] - v["foot_r"][0] for v in (first, pose)]
+    if ahead[0] * ahead[1] < 0 and min(np.abs(ahead)) > 10:
+        fail("the clip starts with its {} foot in front and the stance with its {} foot: mirror one of the two".format(*("left" if a > 0 else "right" for a in ahead)))
+    travel = went = np.subtract(last["root"], first["root"])
+    returns, far = all(near(c, last[c], moved(c, first[c], went)) for c in ("hips", *feet)), norm(went)
+    if returns and far > 3:
+        way = went / far
+        front = max(feet, key=lambda c: way @ last[c][:2])
+        travel = way * np.clip(way @ np.subtract(last[front], pose[front])[:2], .7 * far, 1.5 * far)
+    for c, keys in old.items():
+        order, start, end = sorted(keys), pose[c], moved(c, pose[c], travel)
+        lead = list(takewhile(lambda f: near(c, keys[f][0], first[c]), order))
+        tail = list(takewhile(lambda f: near(c, keys[f][0], last[c]), order[::-1])) if returns and near(c, last[c], moved(c, first[c], went)) else []
+        if c.startswith(manner):                      # how a hand is held belongs to the strike: its own keys stay, and if it never changes it is so at the hit
+            if len(lead) == len(order):
+                if 0 in keys and near(c, start, first[c]):
+                    continue
+                keys = {f: (first[c], "smooth") for f in (lo, hi)}
+            new = keys | {0: (start, keys.get(0, (0, "smooth"))[1])} | ({n: (end, "smooth")} if returns else {})
+        else:
+            new = keys | {f: (shifted(keys[f][0], first[c], start), keys[f][1]) for f in lead} | {f: (shifted(keys[f][0], last[c], end), keys[f][1]) for f in tail}
+            if c in ("hips", *feet):                  # on the way to a key that stays they bend towards it. What stays: the body at the hits, a foot that stands somewhere else, a kick
+                known = [f for f in order if f in lead or f in tail or f == order[-1] or (lo <= f <= hi if c == "hips" else not .5 < keys[f][0][2] < 15)]
+                by = np.transpose([np.subtract(new[f][0], keys[f][0]) for f in known])
+                new |= {f: (np.add(keys[f][0], [np.interp(f, known, d) for d in by]).tolist(), keys[f][1]) for f in order if f not in known}
+            if returns and not tail:
+                new[n] = (end, "smooth")
+        chans[c] = new
 
 
 def windows(events):
@@ -205,13 +299,16 @@ LAG = {"chest": 1, "head": 1.5, "hand": 1.5, "palm": 1.5, "wrist": 1.5, "elbow":
 TIP_OVER = {"calm": (.3, 12), "ready": (.65, 22)}         # how far the chest tilts for every cm between the hands, and at most (degrees)
 
 # While it waits, per control and axis: how far (cm or degrees), how often a second, how late (seconds). Calm is a person who breathes and
-# shifts their weight. Ready is a fighter: about as restless as captured ones are at their stillest.
-LIFE = {"calm": {"hips": ((.5, .17, 1.4), (1, .17, 0), (.15, .3, .1)), "hips_rot": ((.2, .3, .2), (.6, .17, .2), (.7, .17, .9)),
-                 "chest_rot": ((-.9, .3, .1), (-.6, .17, .5), (-1, .17, .6)), "head_rot": ((.6, .3, .5), (.5, .17, 1), (1.4, .11, 0)),
-                 "hand_l": ((.5, .3, .4), (.3, .17, .7), (.5, .3, .2)), "hand_r": ((.4, .3, .7), (.3, .17, 1.2), (.5, .3, .3))},
-        "ready": {"hips": ((1, 1, .22), (1.3, 1, 0), (1, 2, 0)), "hips_rot": ((.5, 2, .05), (1.2, 1, .06), (1.6, 1, .2)),
-                  "chest_rot": ((1, 2, .08), (-1.2, 1, .12), (-2.2, 1, .1)), "head_rot": ((-.6, 2, .12), (.6, 1, .2), (1, 1, .3)),
-                  "hand_l": ((1, 1, .12), (.5, 1, .3), (1.2, 2, .1)), "hand_r": ((.9, 1, .25), (.5, 1, .1), (1, 2, .14))}}
+# shifts their weight. Ready is a fighter: one light bounce a second and one deep breath every two, and next to nothing sideways. Side by
+# side, fight stances that swayed or bounced faster looked shaky. These numbers are close to the one that was picked.
+LIFE = {"calm": ({"hips": ((.5, .17, 1.4), (1, .17, 0), (.15, .3, .1)), "hips_rot": ((.2, .3, .2), (.6, .17, .2), (.7, .17, .9)),
+                  "chest_rot": ((-.9, .3, .1), (-.6, .17, .5), (-1, .17, .6)), "head_rot": ((.6, .3, .5), (.5, .17, 1), (1.4, .11, 0)),
+                  "shoulders": ((2, .3, 0),), "hand_l": ((.5, .3, .4), (.3, .17, .7), (.5, .3, .2)), "hand_r": ((.4, .3, .7), (.3, .17, 1.2), (.5, .3, .3))},),
+        "ready": ({"hips": ((.1, 1, .22), (.1, 1, .1), (1.2, 1, 0)), "hips_rot": ((.3, 1, .06), (.1, 1, .1), (.5, 1, .2)),
+                   "chest_rot": ((-.7, 1, .08), (.1, 1, .12), (-.4, 1, .1)), "head_rot": ((-.5, 1, .14), (.1, 1, .2), (.2, 1, .3)),
+                   "hand_l": ((.3, 1, .15), (.1, 1, .3), (.6, 1, .12)), "hand_r": ((.2, 1, .2), (.1, 1, .1), (.7, 1, .1))},
+                  {"hips": ((0, .5, 0), (0, .5, 0), (.2, .5, 0)), "chest_rot": ((-2.2, .5, 0), (0, .5, 0), (0, .5, 0)), "head_rot": ((.3, .5, .2), (0, .5, 0), (0, .5, 0)),
+                   "shoulders": ((6, .5, 0),), "hand_l": ((.2, .5, .2), (0, .5, 0), (.7, .5, .1)), "hand_r": ((.2, .5, .2), (0, .5, 0), (1.1, .5, .07))})}
 
 
 def loosen(clip, chans):
@@ -252,9 +349,9 @@ def life(style, quiet, fps, loop):
     """Small movements for a body that would otherwise freeze, where it is quiet (1 = at rest, 0 = busy). They start and end at nothing."""
     t = np.arange(len(quiet)) / fps
     inside, out = 1 if loop else np.clip(np.minimum(t, t[-1] - t) / .3, 0, 1), {}
-    for c, axes in LIFE[style].items():
+    for c, axes in (move for part in LIFE[style] for move in part.items()):
         waves = [(size, often * t[-1], max(1, round(often * t[-1])), late) for size, often, late in axes]
-        out[c] = np.stack([quiet * size * min(1, want / turns) * np.sin(2 * np.pi * turns * (t - late * inside) / t[-1]) for size, want, turns, late in waves], 1)
+        out[c] = out.get(c, 0) + np.stack([quiet * size * min(1, want / turns) * np.sin(2 * np.pi * turns * (t - late * inside) / t[-1]) for size, want, turns, late in waves], 1)
     return out
 
 
@@ -478,7 +575,7 @@ def solve(clip, chans, stepped=False):
     now, ends = np.arange(n + 1), [] if loop else [0, n]      # ends, where other clips join: the same pose must give the same arm, whatever moves next to it
     smooth = lambda y, lam, keep=ends: y if stepped else soften(y, lam * (fps / 30) ** 6, loop, keep)
     weapon, events, world = clip.get("weapon", {}), clip.get("events", {}), clip.get("hands_space") == "world"
-    styles = {s: clip.get("hands", {}).get(s, "fist" if windows(events) and not weapon else "relaxed") for s in "lr"}
+    styles = {s: style(clip, s) for s in "lr"}
     alive = clip.get("life") or ("ready" if weapon or windows(events) or "fist" in styles.values() else "calm")
     exact = stepped or alive == "none"                # the keys and nothing else
     given, chans, carry = (chans, chans, 0) if exact else (chans, loosen(clip, chans), CARRY)
@@ -548,11 +645,13 @@ def solve(clip, chans, stepped=False):
     for a, own, auto in ((hips_a, hips_own, lambda: (drop("r") - drop("l") - .07 * twist) * (much > 0)),
                          (chest_a, chest_own, lambda: most * np.tanh(-much * (high + .45 * twist) / most) + .28 * np.maximum(free["l"], free["r"]) * hips_a[:, 1] * (much > 0))):
         a[:, 1] += (1 - own) * smooth(auto()[:, None], 2)[:, 0]
-    posed, extra = chest_a.copy(), dict.fromkeys(("hand_l", "hand_r"), 0)
+    posed, extra = chest_a.copy(), dict.fromkeys(("hand_l", "hand_r"), 0) | {"shoulders": np.zeros((n + 1, 1))}
     if not exact:
         busy = sum(norm(np.gradient(v, axis=0)) * fps / fast for v, fast in ((hips, 70), (rough["l"], 140), (rough["r"], 140), (chest_a, 180)))
         extra = life(alive, 1 / (1 + np.maximum(smooth(busy[:, None], 60, [])[:, 0], 0) ** 2), fps, loop)
-        hips, hips_a, chest_a, head_a = hips + extra["hips"], hips_a + extra["hips_rot"], chest_a + extra["chest_rot"], head_a + extra["head_rot"]
+        nod, side = extra["chest_rot"], np.radians(chest_a[:, 2] - head_a[:, 2])      # a turned chest still nods towards what the eyes are on, or the head would sway sideways
+        chest_a = chest_a + nod * [0, 1, 1] + nod[:, :1] * np.c_[np.cos(side), -np.sin(side), 0 * side]
+        hips, hips_a, head_a = hips + extra["hips"], hips_a + extra["hips_rot"], head_a + extra["head_rot"]
     squeeze = np.max([np.zeros(n + 1)] + [np.clip(np.minimum((now - a) / fps + .16, (z - now) / fps + .24) / .1, 0, 1) for _, a, z in windows(events)], 0)      # fists are only clenched for a hit
     P["root"] = gl(np.c_[sample("root"), np.zeros(n + 1)]) / 100
     W["root"] = rot(np.c_[np.zeros((n + 1, 2)), sample("root_turn")])
@@ -570,11 +669,11 @@ def solve(clip, chans, stepped=False):
         k, foot_a, hip, foot, ball = (1 if s == "l" else -1), sample(f"foot_{s}_rot"), f"thigh_{s}", f"foot_{s}", f"ball_{s}"
         place(hip)
         toe = gl(toes[s] + [0, 0, 2]) / 100
-        lift = np.arange(0, 61, 5.)                   # the heel comes up by itself when the leg gets too short
-        gap = np.stack([norm(toe - rot(foot_a + [a, 0, 0]) @ off(ball) - P[hip]) for a in lift]) - .855
-        i = np.where((gap <= 0).any(0), (gap <= 0).argmax(0), 0)
-        part = np.where(i > 0, gap[i - 1, now] / np.maximum(gap[i - 1, now] - gap[i, now], 1e-9), 0)
-        foot_a[:, 0] += np.maximum(smooth((lift[np.maximum(i - 1, 0)] + 5 * part)[:, None], 1)[:, 0], 0)
+        lift = np.maximum(foot_a[:, 0], np.minimum(foot_a[:, 0] + np.arange(0, 61, 5.)[:, None], 80))      # the heel comes up by itself when the leg gets too short, but not past the toes
+        gap = np.stack([norm(toe - rot(np.c_[a, foot_a[:, 1:]]) @ off(ball) - P[hip]) for a in lift]) - .855
+        i = np.where((gap <= 0).any(0), (gap <= 0).argmax(0), gap.argmin(0) * (toes[s][:, 2] < 5))
+        a, b = np.maximum(i - 1, 0), np.where(i > 0, np.clip(gap[i - 1, now] / np.maximum(gap[i - 1, now] - gap[i, now], 1e-9), 0, 1), 0)
+        foot_a[:, 0] += np.maximum(smooth((lift[a, now] + b * (lift[i, now] - lift[a, now]) - foot_a[:, 0])[:, None], 1)[:, 0], 0)
         W[foot] = rot(foot_a)
         way = rot(foot_a * [0, 0, 1]) @ FWD + W["pelvis"] @ FWD * .5
         flat = (foot_a[:, :1] < 0).astype(float)      # toes stay flat when the heel lifts
@@ -617,7 +716,7 @@ def solve(clip, chans, stepped=False):
         near = norm(tgt - sh) * 100
         if near.min() < 12:
             notes.append(f"TOO CLOSE  {hand} is {near.min():.0f} cm from its own shoulder at frame {int(near.argmin())}: an arm cannot fold that far and the elbow will pop. Keep 15 or more.")
-        W[f"clavicle_{s}"] = spine @ shoulder(k, local(tgt - sh), smooth)
+        W[f"clavicle_{s}"] = spine @ rot(extra["shoulders"] * [0, k, 0]) @ shoulder(k, local(tgt - sh), smooth)      # and up with every breath
         place(f"upperarm_{s}")
         sh = P[f"upperarm_{s}"]
         to = local(tgt - sh)
@@ -1075,7 +1174,8 @@ def joints(X, D, rest, B, fps, held=()):
     crowd = stop.sum(1) >= .5 * max((top > 15).sum(), 1)
     for f in held:
         crowd[round(f / skip):round((f + .17 * fps) / skip) + 1] = False
-    if stop.sum() >= 6 and stop[crowd].sum() > .6 * stop.sum():
+    apart = norm(np.ptp(X[:, parts] - X[:, [B["pelvis"]]], axis=0)).max()      # a fighter who only bounces goes up and down as one, and that is fine
+    if stop.sum() >= 6 and stop[crowd].sum() > .6 * stop.sum() and apart > .15:
         bad.append(f"ROBOT STOPS  most of the body stops on the same frames ({', '.join(f'f{int(f) * skip}' for f in np.flatnonzero(crowd))}): start the hips 2 frames before the chest, the head and free hand 1-3 after it, and keep the hips sinking or drifting sideways while they turn round")
     return R, bad, hands
 
@@ -1709,12 +1809,23 @@ def flow_tests(run, tmp):
     held = lambda life, **more: run("held", keys=[{"frame": 0, "pose": guard}], **plain | {"length": 60, "life": life} | more)
     dead = load(held("none")[3])[0]
     assert np.abs(dead - dead[0]).max() < 1e-6, "life none must not move anything"
-    for life, least in (("calm", .4), ("ready", 4)):
+    for life, least in (("calm", .4), ("ready", 2)):
         X, _, B, *_ = load(held(life)[3])
         slow = np.convolve(norm(np.diff(X[:, B["pelvis"]], axis=0)) * 3000, np.ones(8) / 8, "valid").min()
         assert slow > least and .002 < norm(X - dead).max() < .05, f"{life}: hips at {slow:.1f} cm/s, up to {norm(X - dead).max() * 100:.1f} cm from the pose"
         assert norm(X[[0, -1]] - dead[[0, -1]]).max() < 1e-3, f"{life} must begin and end on the pose"
         assert norm(load(held(life, length=120, fps=60)[3], 60)[0][::2] - X).max() < .005, f"{life} moves differently at 60 fps"
+
+    # a fighter on guard bounces once a second and breathes with the shoulders, hardly moves sideways, and is not taken for a robot
+    stance = json.loads((Path(__file__).resolve().parents[1] / "references" / "examples" / "stance.json").read_text())
+    X, _, B, *_ = load(run(**plain | stance)[3])
+    moved = lambda b, over=0: np.ptp(X[:, B[b]] - over, axis=0) * 100
+    over = (X[:, [B["upperarm_l"], B["upperarm_r"]]].mean(1) - X[:, B["chest"]])[:, 1] * 100
+    beats = lambda y: int(np.abs(np.fft.rfft(y[:-1] - y[:-1].mean())).argmax())      # how often it comes round in these 4 seconds
+    assert max(moved(b)[0] for b in ("pelvis", "chest", "head")) < 1 and max(moved(f"calf_{s}")[0] for s in "lr") < 3, {b: moved(b).round(1) for b in ("pelvis", "chest", "head", "calf_l", "calf_r")}
+    assert 2 < moved("pelvis")[1] < 3.5 and 2.5 < np.ptp(over) < 4.5 and (beats(X[:, B["pelvis"], 1]), beats(over)) == (4, 2), (moved("pelvis"), np.ptp(over), beats(X[:, B["pelvis"], 1]), beats(over))
+    bounce = [{"frame": f, "pose": guard | {"hips": [0, 0, 86 - f // 10 % 2 * 5]}} for f in range(0, 61, 10)]
+    assert not run("bounce", keys=bounce, **plain | {"length": 60, "loop": True})[1], "a fighter who only bounces is no robot"
 
     # one key for the whole body: hips first, hands last, no robot stops. And a run past the last pose before it settles there
     swing = lambda u: {"hips": [10 * u, 0, 88 - 8 * u], "hips_rot": {"turn": 30 * u}, "chest_rot": {"turn": 50 * u, "lean": 10 + 10 * u}, "head_rot": {"turn": 10 * u}, "hand_l": [20 + 25 * u, -20, -20 + 20 * u], "hand_r": [44 - 25 * u, 20, -20]}
@@ -1749,6 +1860,10 @@ def flow_tests(run, tmp):
     _, _, notes, out = run("heel", keys=[{"frame": 0, "pose": {"hips": [20, 0, 84], "foot_l": [40, -10, 0], "foot_r": [-22, 12, 0]}}], **plain)
     X, _, B, *_ = load(out)
     assert not notes and X[0, B["foot_r"], 1] > .13 and X[0, B["ball_r"], 1] < .021, (notes, X[0, B["foot_r"]], X[0, B["ball_r"]])
+    # and one that is out of reach even on its toes says so, instead of tipping over them
+    _, _, notes, out = run("tiptoe", keys=[{"frame": 0, "pose": {"hips": [48, 0, 72], "foot_l": [74, -13, 0], "foot_r": [-26, 11, 0], "foot_r_rot": {"lean": 44}}}], **plain)
+    X, _, B, *_ = load(out)
+    assert any("OUT OF REACH  foot_r" in x for x in notes) and .03 < (X[0, B["foot_r"]] - X[0, B["ball_r"]]) @ FWD < .055, (notes, X[0, B["foot_r"]], X[0, B["ball_r"]])
 
     # fingers: a fist is closed with the thumb outside it, an open hand is open, and a fist is loose until it hits
     def hand(shape, **more):
@@ -1770,6 +1885,85 @@ def flow_tests(run, tmp):
         k["pose"] |= {"chest_rot": k["pose"]["chest_rot"] | {"tilt": 0, "lean": 0}} if "chest_rot" in k["pose"] else {}
         k["pose"] |= {f"hand_{s}": k["pose"][f"hand_{s}"][:2] + [0] for s in "lr" if f"hand_{s}" in k["pose"]}
     assert any("LEVEL SHOULDERS" in b for b in run("level", keys=flat["keys"], length=28, weapon={}, events=flat["events"])[1]), "a turret must be flagged"
+
+
+def stance_tests(tmp):
+    """A strike that starts and ends in the stance of a game is still the same strike."""
+    home, at = Path(__file__).resolve().parents[1] / "references" / "examples", NAMES.index
+    legs = {b for b in NAMES if b.startswith(("thigh", "calf", "foot", "ball"))}
+
+    def made(name, source, **pose):
+        """A stance that takes over the first pose of an example, with some of it changed."""
+        clip = json.loads((home / f"{source}.json").read_text())
+        clip["keys"] = [{"frame": 0, "pose": clip["keys"][0]["pose"] | pose}]
+        (tmp / f"{name}.json").write_text(json.dumps(clip | {"name": name, "length": 60, "loop": True, "events": {}}))
+        return tmp / f"{name}.json"
+
+    def both(name, stance, change=lambda clip: None):
+        """The clip as it is, the same clip from the stance, and how far they differ while it hits: where joints are (cm) and how they are turned (degrees)."""
+        clip, done = json.loads((home / f"{name}.json").read_text()), []
+        change(clip)
+        for file, more in (("own", {}), (name, {"stance": str(stance)})):
+            (tmp / f"{file}.json").write_text(json.dumps(clip | {"name": file} | more))
+            done += solve(*read_clip(tmp / f"{file}.json"))[:2]
+        turn, own, turned_, new = done
+        hits = [f for e, f in clip["events"].items() if e.startswith("hit")]
+        w = slice(min(hits) + 1, max(hits) + 1)       # from the frame it lands on
+        return own * 100, new * 100, norm(new - own)[w].max(0) * 100, degrees_of(np.swapaxes(turn, -1, -2) @ turned_)[w].max(0)
+
+    def start(stance):
+        clip, keys = read_clip(stance)
+        return solve(clip | {"loop": False}, keys)[1][0] * 100
+
+    fists = home / "stance.json"
+    sword = made("sword", "slash", foot_l=[28, -12, 0], foot_r=[-20, 15, 0], hips=[2, 1, 87], hand_r=[33, 20, -14], blade_r=[.5, -.1, .85], hand_l=[24, -14, -14])
+    for name, stance, kicks in (("jab", fists, ""), ("shove", fists, ""), ("roundhouse", fists, "_r"), ("spin_kick", fists, "_r"), ("slash", sword, "")):
+        own, new, off, turned_ = both(name, stance)
+        ends = norm(new[[0, -1]] - new[[0, -1], :1] - start(stance)).max(0)
+        assert ends.max() < .2, f"{name}: {NAMES[int(ends.argmax())]} is {ends.max():.1f} cm from the stance at one of the ends"
+        same = [i for i, b in enumerate(NAMES) if b != "root" and (b not in legs or kicks and b.endswith(kicks))]
+        assert off[same].max() < 1.5 and turned_[same].max() < 8, f"{name}: the stance moves {NAMES[same[int(off[same].argmax())]]} {off[same].max():.1f} cm at the hit, or turns {NAMES[same[int(turned_[same].argmax())]]} {turned_[same].max():.0f} deg"
+        steps = [at(f"ball_{s}") for s in "lr" if f"_{s}" != kicks]
+        assert abs(new[12, steps[0], 2] - own[12, steps[0], 2]) < 1 and np.diff(new[:, steps, 2], axis=0).min() > -1, f"{name}: the front foot must land where it did, and no foot may go back"
+        assert name == "shove" or not build(tmp / f"{name}.json", tmp)[1], f"{name} has problems when it starts from the stance"
+
+    for name in ("cross_punch", "side_kick", "thrust"):      # nothing may change if it already starts from there
+        weapon = json.loads((home / f"{name}.json").read_text()).get("weapon")
+        own, new, *_ = both(name, made("same", name, **({} if weapon else {"fingers_l": "fist", "fingers_r": "fist"})))
+        assert norm(new - own).max() < .2, f"{name}: a stance that is its own guard moves it {norm(new - own).max():.1f} cm"
+
+    # hands that the stance holds in another way are back to their own way for the hit, also when the clip says nothing about them
+    other = made("other", "stance", palm_l="down", palm_r="down", elbow_r=[0, 1, 0], wrist_l={"bend": 20}, fingers_l="open", fingers_r="open")
+    for silent in (False, True):
+        _, new, off, turned_ = both("jab", other, lambda clip: [k["pose"].pop(c, None) for k in clip["keys"] for c in ("palm_l", "palm_r") if silent])
+        arms = [i for i, b in enumerate(NAMES) if b.endswith(("_l", "_r")) and b not in legs]
+        assert off[arms].max() < 1.5 and turned_[arms].max() < 6, (silent, NAMES[arms[int(turned_[arms].argmax())]], turned_[arms].max(), off[arms].max())
+        tip = norm(new[[0, 8, -1], at("middle_03_l")] - new[[0, 8, -1], at("hand_l")])
+        assert min(tip[0], tip[2]) > tip[1] + 4, f"an open hand in the stance must be open at both ends and a fist at the hit: {tip}"
+
+    _, new, *_ = both("jab", fists, lambda clip: clip["keys"][1]["pose"].update(palm_r=clip["keys"][0]["pose"].pop("palm_r")))
+    assert norm(new[0] - start(fists)).max() < .2, "a palm that is only given later on must still start as in the stance"
+
+    # a sword that the stance does not have stays in the hand the way the clip holds it
+    own, new, off, _ = both("slash", fists)
+    held = lambda x: unit(x[[0, 7, -1], at("weapon_r")] - x[[0, 7, -1], at("hand_r")])
+    assert (held(own) * held(new)).sum(-1).min() > .99 and off[at("weapon_r")] < 1.5, "a stance without a sword must leave the sword arm alone"
+
+    # a clip that ends somewhere else only starts in the stance
+    def cut(clip):
+        clip["length"], clip["keys"], clip["events"]["cancel"] = 12, [k for k in clip["keys"] if k["frame"] <= 12], 12
+        for k in clip["keys"]:
+            k["pose"] = {c: v for c, v in k["pose"].items() if c != "hips" or not 7 <= k["frame"] <= 10}
+    own, new, *_ = both("jab", fists, cut)
+    assert abs(new[0, at("ball_r"), 2] + 26) < .2 and norm(new[-1] - own[-1]).max() < .5, "without a way back to its guard only the start of a clip may change"
+    other_way = made("other_way", "stance", foot_l=[-26, -11, 0], foot_r=[26, 11, 0])
+    for wrong in ({"stance": "nowhere.json"}, {"stance": str(fists), "loop": True}, {"stance": str(fists), "hands_space": "world"}, {"stance": str(other_way)}, {"stance": "wrong.json"}):
+        (tmp / "wrong.json").write_text(json.dumps(json.loads((home / "jab.json").read_text()) | wrong))
+        try:
+            read_clip(tmp / "wrong.json")
+        except SystemExit:
+            continue
+        raise AssertionError(f"{wrong} must be refused")
 
 
 def selftest():
@@ -1831,6 +2025,7 @@ def selftest():
         hit_tests(run, tmp)
         kick_tests(run, tmp)
         flow_tests(run, tmp)
+        stance_tests(tmp)
     print("selftest ok")
 
 

@@ -9,7 +9,7 @@ python <plugin>/scripts/motion.py build clip.json -o out --stepped  # blocking p
 
 It writes `<name>.glb` (skeleton with Unreal mannequin bone names, simple box body), `<name>.gif`, `<name>_sheet.png` (each key pose from the side, front 3/4 and game camera, then a close-up of each hand), and prints measurements and problems. The character is always 180 cm tall; retargeting handles other sizes.
 
-Working examples: eleven [strikes](strikes.md#eleven-strikes-to-start-from) with fists or a one-handed sword, five [kicks](kicks.md#five-kicks-to-start-from), a [combo](examples/combo.json) of three punches and the same [with a kick](examples/kick_combo.json), [greatsword_heavy.json](examples/greatsword_heavy.json) (two-handed player attack), [ogre_slam.json](examples/ogre_slam.json) (enemy attack with a long warning), and the loops [walk.json](examples/walk.json) and [idle.json](examples/idle.json). Start from the closest one instead of an empty file. Read [strikes.md](strikes.md) before any attack, [kicks.md](kicks.md) before a kick, and [joints.md](joints.md) before posing arms.
+Working examples: eleven [strikes](strikes.md#eleven-strikes-to-start-from) with fists or a one-handed sword, five [kicks](kicks.md#five-kicks-to-start-from), a [combo](examples/combo.json) of three punches and the same [with a kick](examples/kick_combo.json), [greatsword_heavy.json](examples/greatsword_heavy.json) (two-handed player attack), [ogre_slam.json](examples/ogre_slam.json) (enemy attack with a long warning), and the loops [walk.json](examples/walk.json), [idle.json](examples/idle.json) and [stance.json](examples/stance.json) (a fight stance, made of one pose). Start from the closest one instead of an empty file. Read [strikes.md](strikes.md) before any attack, [kicks.md](kicks.md) before a kick, and [joints.md](joints.md) before posing arms.
 
 ## File
 
@@ -23,7 +23,8 @@ Working examples: eleven [strikes](strikes.md#eleven-strikes-to-start-from) with
 - `length` is the last frame. A 30-frame clip has frames 0 to 30.
 - `weapon` is optional. `length` is only drawn in the preview. `offhand` locks the other hand to the grip, that many cm below the main hand, so leave it out for one-handed weapons and do not key that hand when it is set.
 - `hands` is optional and is about empty hands: one of the [hand poses](joints.md#fingers) for both, or one for each as above. Left out, hands are fists in an unarmed clip with a `hit_start`, and relaxed otherwise. A hand on a weapon grips it.
-- `life` is optional: `ready` is a fighter on their toes, `calm` a person who breathes and shifts their weight, `none` your keys with plain in-betweens. Left out, it is `ready` with a weapon, a `hit_start` or fists, and `calm` otherwise.
+- `life` is optional: `ready` is a fighter on guard with a light bounce every second and a deep breath every two, `calm` a person who breathes and shifts their weight, `none` your keys with plain in-betweens. Left out, it is `ready` with a weapon, a `hit_start` or fists, and `calm` otherwise.
+- `stance` is optional: the file of the fight stance the game plays in between, as seen from the folder of this clip, such as `"stance": "../stance/clip.json"`. The clip then starts in that pose and comes back to it, and stays as you keyed it around the hit. More in [strikes.md](strikes.md#from-the-stance-and-back).
 - `events` are any names. `hit_start` and `hit_end` are checked against the swing. In a clip with several hits, call them `hit1_start`, `hit1_end`, `hit2_start` and so on. For a knee strike, `hit_knee_start` and `hit_knee_end`.
 - A key lists **only the controls that change there**. Each control has its own timeline, which is how you offset parts: key the hips at frame 10 and the hand at frame 13.
 - Two entries may share a frame, when controls need different easing.
@@ -74,7 +75,7 @@ Your keys say where the body is at the important moments. In between, the script
 - **Hands and weapons swing round with the chest**, on a curve, instead of cutting across in a straight line.
 - **Its parts do not arrive together.** At a key that poses the whole body, the hips come about a frame early, the head and the hands a little late. Around a hit nothing is moved, because there they should land together.
 - **It runs on.** A movement goes slightly past its key before it turns round, and slightly past the last pose before it settles. The second one needs a last stretch that is `smooth` and at least a third of a second long.
-- **It never freezes.** A held pose breathes and sways, as calm or as ready as `life` says.
+- **It never freezes.** A held pose breathes, and bounces or shifts its weight a little, as calm or as ready as `life` says.
 - **In a loop, the upper body trails the legs** by one or two frames.
 - **Fists clench for the hit** and loosen after it. The fingers of an open hand trail behind.
 

@@ -30,7 +30,7 @@ A Claude Code plugin for making game animations with more control. It works the 
 
 ## Bodies that flow
 
-You, or Claude, write the important poses. In between, the script adds what a real body does anyway. Shoulders and hips tip over instead of staying level. Hands and swords swing round with the chest. The hips arrive a little before the head and the hands. A held pose keeps breathing, and the last move runs slightly past its end and settles. The first and last frame stay exactly as posed, so clips still join, and `"life": "none"` switches it all off.
+You, or Claude, write the important poses. In between, the script adds what a real body does anyway. Shoulders and hips tip over instead of staying level. Hands and swords swing round with the chest. The hips arrive a little before the head and the hands. A held pose keeps breathing, and the last move runs slightly past its end and settles. A fight stance needs just one pose: the bounce and the deep breaths come by themselves, without swaying sideways. Name that stance in a punch or a kick, and it starts and ends in it, so no foot slides when your game blends between them. The first and last frame stay exactly as posed, so clips still join, and `"life": "none"` switches it all off.
 
 ## Hands and joints
 

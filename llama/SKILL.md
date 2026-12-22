@@ -70,6 +70,7 @@ What feel words mean:
 - `greatsword_heavy.json`: heavy attack with a two-handed weapon
 - `ogre_slam.json`: enemy attack with a long warning
 - `walk.json`, `idle.json`: loops
+- `stance.json`: fight stance, a loop made of one pose. Change the pose and keep `"life": "ready"`, which adds the bounce and the breathing. To make a strike start and end in it, put both files in one folder and add `"stance": "stance.json"` to the strike, next to `"name"`
 
 Positions are `[forward, right, up]` in cm. Left side is negative right.
 

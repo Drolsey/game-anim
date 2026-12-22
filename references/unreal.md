@@ -45,6 +45,7 @@ unreal.EditorAssetLibrary.save_loaded_asset(seq)
 
 **Attacks and one-shot actions: a Montage**
 - Sections for combo steps (docs). One section per swing, linked at run time when the player presses again.
+- When the player stops after one hit, stop the montage as well. If the stance only blends over it, the rest of the combo plays on underneath, and its root motion keeps walking the character forward (seen in 5.9).
 - A **Notify State** for the hit window, the combo window and the cancel window. A single notify is only a moment, and a slow frame can step over it.
 - Set Montage Tick Type to **Branching Point** for notifies that change gameplay. It is frame-accurate; the default Queued is cheaper and slightly late (docs).
 - Short blend in for player attacks (0.05-0.1 s). A long one hides the wind-up. Blend out 0.15-0.25 s.
@@ -52,6 +53,7 @@ unreal.EditorAssetLibrary.save_loaded_asset(seq)
 
 **Root motion**
 - Turn on Enable Root Motion per sequence. The character only moves if the *root bone* moves (docs).
+- If the clip travels but the character stays put, look at the order of its tracks. Unreal reads root motion only when the root bone's track comes first, and with another bone in front it finds no movement at all (seen in 5.9). The `.glb` files of this set start with the root. A script that writes tracks itself has to do the same.
 - "Root Motion from Montages Only" is the usual choice: attacks drive the capsule, locomotion stays with the movement component.
 - While walking, vertical root motion is ignored. Use Flying mode for climbs and vaults (docs).
 - In multiplayer, replicate the Play Montage call yourself (docs).

@@ -68,7 +68,7 @@ Frames are at 30 fps. "Sourced" figures come from the pages listed below. "Conve
 
 Check the stride with: **stride in cm = speed x frames / fps**. Walking at 150 cm/s for 32 frames is 160 cm for two steps. If the stride looks impossible for the legs, the speed or frame count is wrong.
 
-Idle loops run 60-150 frames. Breathing lifts the chest 1-2 cm and the hips less.
+Idle loops run 60-150 frames. Breathing lifts the chest and the shoulders 1-2 cm and the hips less. For a fight stance, see [below](#by-type-of-motion).
 
 ## Body mechanics
 
@@ -104,6 +104,8 @@ Idle loops run 60-150 frames. Breathing lifts the chest 1-2 cm and the hips less
 **Death.** Pick what gives way first (knees, spine, balance). The body hits the floor in pieces, not as one board. End in a pose that can blend to ragdoll.
 
 **Idle.** One clear attitude in the pose, weight on one leg, breathing. The two arms and hands differ. Put fidgets in separate clips.
+
+**Fight stance.** An idle out of breath: a light bounce once a second and a deep breath every two seconds. The hips go up and down 2-3 cm. With each breath the shoulders rise 3 cm, the chest opens 4 degrees and the fists ride along. **Almost nothing goes sideways:** a swaying hip, a knee that swings in and out, or a faster bounce reads as shaking. A back that leans far forward reads as crouching, not as ready. [stance.json](examples/stance.json) is a single pose with `"life": "ready"`, so change the pose and leave the movement to the script. Keep the length a multiple of 2 seconds, so that each breath comes out whole. Then name its file as `stance` in every strike, so that they [start and end in it](strikes.md#from-the-stance-and-back).
 
 **Interaction and traversal.** The contact frame matters most: hand on ledge, foot on box. Say where the object is. Use motion warping in Unreal so one clip fits many distances.
 
