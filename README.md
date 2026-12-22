@@ -50,10 +50,10 @@ Every hit is compared with captured ones, and one that lands softly is called ou
 
 ## Your poses, movement from motion capture
 
-NVIDIA's Kimodo learned from motion capture how bodies move, but it does not know your timing, and it often breaks wrists. This set and Kimodo fill each other's gaps:
+NVIDIA's Kimodo learned from motion capture how bodies move, but it does not know your timing, it has no fingers, and some of its takes have broken wrists. This set and Kimodo fill each other's gaps:
 
 1. You make the key poses here, with the timing you want.
-2. `scripts/kimodo.py send` puts them on Kimodo's skeleton and prints the command to run.
+2. `scripts/kimodo.py send` checks them, puts them on Kimodo's skeleton and prints the command to run.
 3. Kimodo makes several takes of the movement in between.
 4. `scripts/kimodo.py best` ranks the takes, repairs them and writes the best one as a `.glb`, next to a picture that compares them all.
 
@@ -94,11 +94,12 @@ Tested:
 - The joint and hit checks: 20 motion-captured strikes pass all of them, and each fault is noticed when it is put into a good clip. Of 33 captured kicks, 31 pass the kick checks. The other two are a jumping knee and a flying twist.
 - The eleven strikes, the five kicks, both combos, the loops, the hand poses and the poses in the joint guide, on a mannequin.
 - What the body does by itself: strikes rebuilt from a few of their own poses came closer to the captured ones than with version 1.4.
-- Kimodo takes: four real exports, three of them with broken or spinning wrists. All wrists came out clean, and the slides that are left are reported.
-- The hand-over to Kimodo, with stand-ins for its takes. With 20 captured strikes as takes, the movement between the poses came out four times closer to the captured one than the clip alone.
+- 43 real Kimodo takes. Of the 26 from prompts, 7 had a broken or spinning wrist. So had all 17 from key poses, because those poses came from version 1.2 and were broken themselves, and Kimodo copies a pose exactly. Every wrist and ankle came out clean. Slides that are left are reported.
+- 14 of those takes together with the clip they were made for. The eight slashes came out without slides, pops or broken joints. The six dashes kept the broken ankles of their clip, so `send` now warns about those.
+- The hand-over to Kimodo. Its layout is that of pose files Kimodo has run, and those poses came back to a tenth of a millimetre. With 20 captured strikes as takes, the movement between the poses came out four times closer to the captured one than the clip alone.
 - `create`, `prompt` and `audit` in fresh Claude Code sessions, with version 1.2. The Llama version was followed by a small Claude model, not by Llama itself.
 
-Not tested yet: importing and retargeting in Unreal, a live Unreal or Blender connection, running Kimodo itself with the poses from this set, Kimodo inside Unreal 5.9, a real Llama model, a full `guide` conversation, and auditing from video. Try one simple clip first, and please open an issue if something breaks.
+Not tested yet: importing and retargeting in Unreal, a live Unreal or Blender connection, running Kimodo with a folder from `send`, Kimodo inside Unreal 5.9, a real Llama model, a full `guide` conversation, and auditing from video. Try one simple clip first, and please open an issue if something breaks.
 
 Limits: one humanoid on a plain skeleton. No face, cloth or second character. The checks find faults, not dull poses, so watch every preview.
 

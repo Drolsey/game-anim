@@ -1032,8 +1032,9 @@ def joints(X, D, rest, B, fps, held=()):
         palmward, backward, thumbward, little = WRIST_LIMITS
         over = np.maximum.reduce([bend - palmward, -bend - backward, side - thumbward, -side - little])
         if (over > 0).sum() > 1:
-            f = int(over.argmax())
-            bad.append(f"BROKEN WRIST  hand_{s} is bent {max(abs(bend[f]), abs(side[f])):.0f} deg at f{f}, further than a wrist goes, for {int((over > 0).sum())} frames: turn the forearm or move the hand, not the wrist")
+            off = np.degrees(np.arccos(np.clip(x, -1, 1))) * (over > 0)
+            f = int(off.argmax())
+            bad.append(f"BROKEN WRIST  hand_{s} is bent {off[f]:.0f} deg at f{f}, further than a wrist goes, for {int((over > 0).sum())} frames: turn the forearm or move the hand, not the wrist")
         if spin.max() > 1900:
             bad.append(f"SPINNING HAND  hand_{s} spins {spin.max():.0f} deg/s on its forearm at f{int(spin.argmax())}: the forearm should carry the turn, spread over more frames")
         if trip[s] > 25 and max(np.ptp(bend), np.ptp(side)) < 3 and np.ptp(turn) < 8:

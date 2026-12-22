@@ -23,6 +23,7 @@ FPS, MOST, LONGEST = 30, 19, 300                          # Kimodo's own rate, a
 LEAD, HOLD, TAIL = 30, 6, 15                              # frames before a clip (Kimodo starts facing forward and needs time to get into the first pose), at rest on both ends, and after it
 MODEL = "Kimodo-SOMA-RP-v1.2"
 SIDES = ("Left", "l", 1), ("Right", "r", -1)
+POSED = "BROKEN", "SPINNING", "KNEE", "ELBOW", "THROUGH"      # the faults that sit in the poses themselves. Kimodo keeps those as exactly as the rest
 
 # Kimodo's SOMA skeleton: joint: (parent, the bone of ours that turns with it, where it sits at rest from its parent: left, up, forward, in metres).
 # It rests in the same T-pose as ours. The numbers are from github.com/nv-tlabs/kimodo (Apache-2.0), where these 30 joints come in this order.
@@ -97,8 +98,9 @@ def stand(X, D, leg, hip, toe):
     return pelvis, ankle
 
 
-def bend(a, end, pole, upper, lower, pole0):
-    """limb() for bones that do not run dead straight at rest. Returns the turns of both."""
+def bend(a, end, axis, upper, lower, pole0):
+    """limb() for bones that do not run dead straight at rest. axis: what the knee or the elbow turns on. Returns the turns of both."""
+    pole = np.cross(end - a, axis)
     mid, tip = limb(a, end, pole, norm(upper), norm(lower), upper, pole0)[2:4]
     side = across(pole, unit(end - a))
     return basis(unit(mid - a), side) @ basis(unit(upper), pole0).T, basis(unit(tip - mid), side) @ basis(unit(lower), pole0).T
@@ -120,7 +122,7 @@ def on_soma(clip, W, P):
     main = weapon.get("hand", "r")
     for side, s, k in sorted(SIDES, key=lambda q: q[1] != main):
         place(side + "Leg", side + "Shoulder", side + "Arm")
-        G[side + "Leg"], G[side + "Shin"] = bend(at[side + "Leg"], ankle[s], D[f"thigh_{s}"] @ FWD, OFF[side + "Shin"], OFF[side + "Foot"], FWD)
+        G[side + "Leg"], G[side + "Shin"] = bend(at[side + "Leg"], ankle[s], D[f"thigh_{s}"] @ LEFT, OFF[side + "Shin"], OFF[side + "Foot"], FWD)
         if clip.get("hands_space") == "world":        # hands on a wall or on the floor stay on it
             hand = size * X[f"hand_{s}"]
         elif weapon.get("offhand") and s != main:     # and the second hand on its grip
@@ -130,18 +132,19 @@ def on_soma(clip, W, P):
         if hand is None:                              # its elbow is a hinge: its hand bone carries the whole turn of the forearm
             G[side + "ForeArm"] = basis(D[f"lowerarm_{s}"] @ LEFT * k, D[f"upperarm_{s}"] @ UP) @ basis(k * LEFT, UP).T
         else:
-            G[side + "Arm"], G[side + "ForeArm"] = bend(at[side + "Arm"], hand, D[f"upperarm_{s}"] @ -FWD, OFF[side + "ForeArm"], OFF[side + "Hand"], -FWD)
+            G[side + "Arm"], G[side + "ForeArm"] = bend(at[side + "Arm"], hand, D[f"upperarm_{s}"] @ UP * -k, OFF[side + "ForeArm"], OFF[side + "Hand"], -FWD)
         place(*(side + j for j in ("ForeArm", "Hand", "HandThumbEnd", "HandMiddleEnd", "Shin", "Foot", "ToeBase")))
     return tuple(np.stack([v[j] for j in SOMA], 1) for v in (G, at))
 
 
 def parts(X, D):
-    """What we keep of a body: how its trunk and feet are turned, where hips and ankles are, and which way knees, elbows and hands go (arms as the chest sees them)."""
+    """What we keep of a body: how its trunk and feet are turned, where hips, ankles and hands are, and which axis knees and elbows turn on (arms as the chest
+    sees them). The axis hardly moves while a leg swings through. The way a knee points turns right round with it, and cannot be blended."""
     pelvis, ankle = stand(X, D, .87, *({s: OURS[f"{b}_{s}"] for s in "lr"} for b in ("thigh", "ball")))
     places, chest = {"pelvis": pelvis}, back(D["spine_03"])
-    for s in "lr":
+    for _, s, k in SIDES:
         long = norm(X[f"lowerarm_{s}"] - X[f"upperarm_{s}"]) + norm(X[f"hand_{s}"] - X[f"lowerarm_{s}"])
-        places |= {f"foot_{s}": ankle[s], f"knee_{s}": D[f"thigh_{s}"] @ FWD, f"elbow_{s}": turned(chest, D[f"upperarm_{s}"] @ -FWD),
+        places |= {f"foot_{s}": ankle[s], f"knee_{s}": D[f"thigh_{s}"] @ LEFT, f"elbow_{s}": turned(chest, D[f"upperarm_{s}"] @ UP) * -k,
                    f"hand_{s}": turned(chest, X[f"hand_{s}"] - X[f"upperarm_{s}"]) * (.54 / long)[:, None]}
     return {b: D[b] for b in TRUNK}, places
 
@@ -217,7 +220,7 @@ def ankles(turn, at):
         ball = at[foot] + turn[foot] @ toes
         air = np.clip((ball[:, 1] - .05) / .07, 0, 1)
         for _ in range(3):
-            shin = limb(hip, at[foot], at[f"knee_{s}"], .44, .43, -UP, FWD)[1]
+            shin = limb(hip, at[foot], np.cross(at[foot] - hip, at[f"knee_{s}"]), .44, .43, -UP, FWD)[1]
             lean, tilt, yaw = angles(back(shin) @ turn[foot]).T
             bent = np.where(lean > 0, ease(lean, 45, 65), ease(lean, 30, 48))
             turn[foot] = mix(turn[foot] @ rot(np.c_[bent - lean, 0 * lean, 0 * lean]), shin @ rot(np.c_[bent, ease(tilt, 20, 35), ease(yaw, 20, 35)]), air)
@@ -245,6 +248,10 @@ def finish(X, D, clip, chans=None, own=None, frames=None):
         for b in turn:
             turn[b] = pull(turn0[b], turn[b])
         plant(turn, at, fps, frames)
+        for s in "lr":                                # a foot that steps in the clip does not drag over the floor in the take
+            ball, up = at[f"foot_{s}"] + turn[f"foot_{s}"] @ OURS[f"ball_{s}"], np.minimum(P0[:, ix[f"ball_{s}"], 1], .05)
+            going = np.clip(norm(np.gradient(ball * [1, 0, 1], axis=0)) * fps / .3 - .5, 0, 1)
+            at[f"foot_{s}"] = at[f"foot_{s}"] + (going * np.maximum(up - ball[:, 1], 0))[:, None] * UP
         chest = turn["spine_03"]
         seen = lambda b, way: turned(back(W0[:, ix["spine_03"]]), W0[:, ix[b]] @ way)
         keys = {c: v for c, v in chans.items() if c.startswith(("wrist", "fingers"))}
@@ -264,7 +271,7 @@ def finish(X, D, clip, chans=None, own=None, frames=None):
         hand = joint + at[f"hand_{s}"]
         for _ in range(6):                            # the shoulder goes with the hand, and the hand with the shoulder
             hand = blade + shoulder(k, hand - joint, smooth) @ (joint - blade) + at[f"hand_{s}"]
-        keys |= {f"hand_{s}": every(ungl(turned(chest, hand)) * 100), f"elbow_{s}": every(ungl(at[f"elbow_{s}"]))}
+        keys |= {f"hand_{s}": every(ungl(turned(chest, hand)) * 100), f"elbow_{s}": every(ungl(np.cross(at[f"hand_{s}"], at[f"elbow_{s}"])))}
     keep = {c: clip[c] for c in ("weapon", "hands", "events") if c in clip}
     W, P, _ = solve(keep | {"name": clip["name"], "length": n, "fps": fps, "life": "none", "captured": True}, keys)
     if own:
@@ -279,7 +286,8 @@ def finish(X, D, clip, chans=None, own=None, frames=None):
     for j, b in enumerate(NAMES[2:], 2):
         P[:, j] = P[:, PARENT[j]] + W[:, PARENT[j]] @ OURS[b]
         if b.startswith("thigh"):
-            W[:, j], W[:, ix["calf" + b[5:]]] = limb(P[:, j], at["foot" + b[5:]], at["knee" + b[5:]], .44, .43, -UP, FWD)[:2]
+            foot, axis = at["foot" + b[5:]], at["knee" + b[5:]]
+            W[:, j], W[:, ix["calf" + b[5:]]] = limb(P[:, j], foot, np.cross(foot - P[:, j], axis), .44, .43, -UP, FWD)[:2]
     return W, P, far
 
 
@@ -306,10 +314,20 @@ def handed(clip, frames=None):
     return frames, when, names
 
 
+def look(clip, path, W=None, P=None):
+    """Measure a take, or a clip that is only known by its poses."""
+    fps, w = clip.get("fps", FPS), clip.get("weapon")
+    if W is not None:
+        write_glb(path, {"name": Path(path).stem, "fps": fps}, W, P)
+    return measure(path, False, fps, clip.get("events", {}), w and (w.get("hand", "r"), w.get("length", 90)))
+
+
 def send(path, text, out=None, takes=8, seed=1, frames=None):
     clip, chans = read_clip(path)
     given, (frames, when, names) = frames, handed(clip, frames)
-    W, P, notes = solve(clip, chans)
+    W, P, wrong = solve(clip, chans)
+    with tempfile.TemporaryDirectory() as tmp:
+        wrong += [b for b in look(clip, f"{tmp}/clip.glb", W, P)[1] if b.startswith(POSED)]
     G, at = on_soma(clip, W[frames], P[frames])
     total = int(when[-1]) + TAIL
     when, pick = np.r_[when[0] - HOLD, when, when[-1] + HOLD], np.r_[0, np.arange(len(frames)), len(frames) - 1]      # at rest before and after, so that the clip joins others
@@ -325,7 +343,7 @@ def send(path, text, out=None, takes=8, seed=1, frames=None):
     results = out.with_name(f"{clip['name']}_takes")
     print("\n".join([f"HANDED OVER  {clip['name']}: {len(frames)} poses in {out}", "  " + ", ".join(f"f{f} {names.get(f, '')}".strip() for f in frames),
                      f"  Kimodo makes {total} frames ({total / FPS:.1f} s). Your clip is f{LEAD} to f{total - TAIL} of every take."]
-                    + [f"  CHECK YOUR CLIP FIRST  {x}" for x in notes]
+                    + (["", "FIX THIS FIRST  Kimodo keeps your poses exactly as they are, so every take would have it too"] + [f"  {x}" for x in wrong] if wrong else [])
                     + (["  NOTE  the prompt has more than one full stop. Kimodo was made for one sentence"] if "." in text.rstrip(".") else [])
                     + ["", "RUN", f"  kimodo_gen --input_folder {quote(out)} --model {MODEL} --bvh --bvh_standard_tpose --output {quote(results)}", "", "THEN",
                        f"  python {quote(Path(__file__))} best {quote(results)} --clip {quote(path)} --sent {quote(out)}" + (f" --frames {','.join(map(str, given))}" if given else "")]))
@@ -369,24 +387,17 @@ def best(paths, clip_path=None, outdir="out", frames=None, first=0, last=None, h
             if len(when) != len(picked):
                 fail(f"{len(when)} poses were handed over in {sent}, and the clip has {len(picked)} now ({','.join(map(str, picked))}). Name the same ones with --frames, or make new takes.")
         at = np.interp(np.arange(clip["length"] + 1), picked, when)
-    fps, events, w = clip.get("fps", FPS), clip.get("events", {}), clip.get("weapon")
-    folder, rows = Path(outdir), []
+    fps, events, folder, rows = clip.get("fps", FPS), clip.get("events", {}), Path(outdir), []
     folder.mkdir(parents=True, exist_ok=True)
-
-    def look(path, W=None, P=None):
-        if W is not None:
-            write_glb(path, {"name": Path(path).stem, "fps": fps}, W, P)
-        return measure(path, False, fps, events, w and (w.get("hand", "r"), w.get("length", 90)))
-
     with tempfile.TemporaryDirectory() as tmp:
         for f in files:
             W = P = far = None
             if f.suffix.lower() == ".bvh":            # a .glb, from Kimodo inside Unreal, is on its character already: it is only ranked
                 W, P, far = finish(*read_take(f, at), clip, chans, own, picked)
-            R, bad, data = look(f"{tmp}/take.glb" if P is not None else f, W, P)
+            R, bad, data = look(clip, f"{tmp}/take.glb" if P is not None else f, W, P)
             rows.append({"name": f.stem, "file": f, "off": far, "rank": (len(bad), (far or 0) / 5 + shake(data)), "bad": bad, "W": W, "P": P, "data": data})
         rows.sort(key=lambda r: r["rank"])
-        mine = [("your clip", look(f"{tmp}/own.glb", *own)[2])] if own else []
+        mine = [("your clip", look(clip, f"{tmp}/own.glb", *own)[2])] if own else []
     win = rows[0]
     out = str(folder / (f"{clip['name']}_kimodo" if clip_path else f"{win['name']}_clean"))
     print(f"TAKES  best first, pictures of all of them: {out}_takes.png")
@@ -397,7 +408,7 @@ def best(paths, clip_path=None, outdir="out", frames=None, first=0, last=None, h
     marks = sorted({*np.linspace(0, n, 10).round().astype(int).tolist(), *(f for _, f, _ in windows(events) if f <= n)})
     compare(mine + [(f"{i}. {r['name']}", r["data"]) for i, r in enumerate(rows, 1)], marks, fps, f"{out}_takes.png")
     print(f"\nTHE BEST ONE  {win['name']}" + (f", finished as {out}.glb" if win["W"] is not None else ": it is on its character already, use it as it is"))
-    R, bad, data = look(f"{out}.glb", win["W"], win["P"]) if win["W"] is not None else look(win["file"])
+    R, bad, data = look(clip, f"{out}.glb", win["W"], win["P"]) if win["W"] is not None else look(clip, win["file"])
     poses = {k["frame"]: k.get("name", "") for k in clip.get("keys", []) if k["frame"] <= n}
     pictures(data, out, sorted(poses) or marks, poses, events)
     report(R, bad, [], out)
@@ -478,6 +489,7 @@ def selftest():
             assert data["type"] == "fullbody" and spin.shape == (len(frames), 30, 3) and hips.shape == (len(frames), 3) and len(frames) <= MOST, spin.shape
             assert frames[1:-1].tolist() == when.tolist() == [LEAD + k for k in keys] and (np.diff(frames) > 0).all(), frames
             assert int(meta["duration"] * FPS) == frames[-1] + TAIL - HOLD and meta["text"] == "A person attacks." and f"--input_folder {out}" in said, meta
+            assert "FIX THIS FIRST" not in said, said
             turn, at = [], []                         # built up again from the file, joint by joint
             for j, (p, _, _) in enumerate(SOMA.values()):
                 local, up = turns(spin[:, j]), joint.get(p)
@@ -496,6 +508,16 @@ def selftest():
             if name == "greatsword_heavy":
                 grip = apart(at[joint["LeftHand"]], at[joint["RightHand"]]) - apart(here[:, ix["hand_l"]], here[:, ix["hand_r"]])
                 assert np.abs(grip).max() < 1, f"the hands are {np.abs(grip).max():.0f} cm further apart than the grip"
+                points = lambda a, b, c: across(b - a, unit(c - a))
+                theirs, mine = points(*(at[joint[f"Left{j}"]] for j in ("Arm", "ForeArm", "Hand"))), points(*(here[:, ix[f"{b}_l"]] for b in ("upperarm", "lowerarm", "hand")))
+                assert (theirs * mine).sum(1).min() > .9, "the elbow of the second hand points another way"
+
+        # Kimodo keeps the poses as they are, so what is wrong with them is said before they go
+        bent = json.loads((folder / "jab.json").read_text())
+        bent["keys"][2]["pose"]["foot_l_rot"] = {"tilt": -70}
+        (tmp / "bent.json").write_text(json.dumps(bent))
+        said = quiet(send, tmp / "bent.json", "A person jabs.", tmp / "bent")[1].split("FIX THIS FIRST")
+        assert len(said) == 2 and "BROKEN ANKLE  foot_l" in said[1], said[0]
 
         # a take that is the clip itself comes back as the clip
         for name in ("jab", "roundhouse", "greatsword_heavy"):
@@ -524,6 +546,31 @@ def selftest():
             assert (tmp / "out" / f"cross_punch_kimodo{end}").stat().st_size > 1000, end
         again, _ = quiet(best, [tmp / "out" / "cross_punch_kimodo.glb"], folder / "cross_punch.json", tmp / "again")      # a finished .glb is only ranked
         assert again[0]["bad"] == rows[0]["bad"] and not (tmp / "again" / "cross_punch_kimodo.glb").exists(), again[0]["bad"]
+
+        # two small clips, and what comes out when one is the take for the other
+        def small(*keys):
+            (tmp / "small.json").write_text(json.dumps({"name": "small", "length": keys[-1][0], "life": "none", "keys": [{"frame": f, "pose": pose} for f, pose in keys]}))
+            clip, chans = read_clip(tmp / "small.json")
+            return clip, chans, solve(clip, chans)[:2]
+
+        def onto(mine, other, *poses):
+            clip, chans, own = mine
+            G, at = on_soma(clip, *other[2])
+            soma_bvh(tmp / "small.bvh", G, at[:, 0])
+            return finish(*read_take(tmp / "small.bvh", np.arange(clip["length"] + 1.)), clip, chans, own, list(poses))[1:]
+
+        # a folded leg swings through under low hips, and the take is late there: its knee must not jump
+        dash = lambda late: small(*((f, {"hips": [x, 0, 55], "foot_r": [r, 9, z], "foot_l": [l, -9, 10], "ankle_l": "loose", "ankle_r": "loose"})
+                                    for f, x, r, z, l in ((0, 0, -45, 20, 40), (8, 120 - late, 118 - late / 3, 30, 112), (16, 240, 282, 20, 192))))
+        P, far = onto(dash(0), dash(30), 0, 8, 16)
+        jump = norm(np.diff(P[:, ix["calf_r"]] - P[:, 1], 2, axis=0)).max() * 100
+        assert far > 25 and jump < 12, f"the knee jumps {jump:.0f} cm in a take that is {far:.0f} cm off"
+
+        # the clip takes a step, and the take drags that foot over the floor
+        step = lambda *way: small(*((f, {"hips": [f, 0, 92], "foot_l": [15, -9, 0], "foot_r": [x, 9, up]}) for f, x, up in ((0, -25, 0), *way, (12, 5, 0))))
+        P, _ = onto(step((6, -10, 8)), step(*((f, -25 + 2.5 * f, 0) for f in range(1, 12))), 0, 12)
+        up = P[:, ix["ball_r"], 1] * 100
+        assert up[6] > 4 > 2.1 > up[[0, 12]].max(), f"the foot is {up[6]:.1f} cm up in the middle of its step"
 
         # the clip can be re-timed afterwards: here its wind-up gets 5 frames longer
         send_to, _ = quiet(send, folder / "cross_punch.json", "A person punches.", tmp / "sent")
