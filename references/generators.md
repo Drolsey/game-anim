@@ -18,8 +18,8 @@ Each kind of generator listens to different words. A prompt that is perfect for 
 - One behaviour, two at most. Medium detail: "A person walks." is too little, and describing every limb is too much.
 - Trained on locomotion, gestures, everyday actions, object interactions, game combat, dance, and styles such as tired, angry, happy, sad, scared, drunk, injured, stealthy, old and childlike. Unusual actions (baseball batting is their example) come out badly.
 - Up to 10 seconds per prompt. For a sequence, each prompt must make sense alone: "A person carrying a box comes to a stop", not "Then the person stops".
-- Takes key poses, hand and foot targets and ground paths as constraints, under about 20 keyframes of each. Use this to pin the contact pose.
-- Needs about 17 GB of video memory, or under 3 GB with the text encoder on the CPU. Writes NPZ, or BVH with `--bvh`. The `kimodo` skill has the command, the check and the Unreal steps.
+- Takes key poses, hand and foot targets and ground paths as constraints, under about 20 keyframes of each. For combat this is the better way in: `scripts/kimodo.py send` hands it the key poses of a clip, and `best` brings the takes back with those poses and that timing exact.
+- Needs about 17 GB of video memory, or under 3 GB with the text encoder on the CPU. Writes NPZ, or BVH with `--bvh`. The `kimodo` skill has the commands and what to do with the takes.
 
 **HY-Motion 1.0 (Tencent).** Official guidance:
 - English, under 60 words, describing the action or the limbs and torso.
@@ -57,6 +57,7 @@ Paste the whole brief, then add the engine version, skeleton name, folder, namin
 | Need | Good route |
 |---|---|
 | Exact timing, combat, gameplay prototype | Key poses (`motion.py`, or Control Rig through an Unreal connection) |
+| Exact poses and timing, with movement close to motion capture | Key poses first, then Kimodo in between them (the `kimodo` skill) |
 | Natural everyday movement, style variety | Text-to-motion, then clean up |
 | A specific performance | Film it, then video-to-mocap |
 | Standard walk, run, jump set | An existing library (Unreal's Game Animation Sample, Mixamo) before making anything |

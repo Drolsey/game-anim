@@ -74,6 +74,20 @@ Epic ships its own server, the **Unreal MCP** plugin (`ModelContextProtocol`). E
 5. Offer the montage, notify states and Blueprint hook-up. Show them before changing an existing Blueprint.
 6. Capture the viewport if a capture tool is listed. Otherwise ask the user how it looks.
 
+### Kimodo inside Unreal
+
+Unreal 5.9 can run NVIDIA Kimodo in Sequencer, on the user's own character. Epic calls it GaiA and marks it Experimental; the plugins are *AnimGenOffline* and *Kimodo*. It takes target poses, so it can fill in the movement between the key poses of a clip without leaving the editor. The names below are from [Epic's page](https://dev.epicgames.com/documentation/unreal-engine/API/Plugins/AnimGenOffline/UAnimGenOfflineScriptingSubsyste-). **This set has not tried them yet**, so make one call at a time and read every answer. The files from the `kimodo` skill are the other way, and they do not need the editor.
+
+The user has to set it up: enable both plugins, and give Unreal their own Hugging Face token with access to Llama 3 8B Instruct. The first generation downloads the models.
+
+Everything is on `unreal.get_editor_subsystem(unreal.AnimGenOfflineScriptingSubsystem)`:
+
+1. Import the clip and retarget it to their character, as above.
+2. `open_or_create_level_sequence`, then `add_character` with their mesh and the Kimodo generator (`list_pose_generator_classes` gives its name). `set_section_duration`: a second more than the clip before it, half a second after it. `set_anim_description`: one sentence.
+3. For every key pose: read it from the retargeted clip with `unreal.AnimPoseExtensions.get_anim_pose_at_frame` and `get_bone_pose`, make a target with `add_target_pose_keys`, and set it with `set_target_pose_bone_transforms`. Read it back with `get_targets`.
+4. `set_pose_generator_properties` with up to 8 variations, `generate_animations_async`, then `get_generation_status`. `get_target_errors` says how far the result is from each pose.
+5. `export_all_variations` makes one sequence per take. Export them to `.glb` and compare them with `scripts/kimodo.py best <folder> --clip clip.json`. Files like these are ranked, not repaired, so look at the wrists first.
+
 **To audit something in their project:** export the sequence to `.glb` (right-click > Asset Actions > Export, or `unreal.GLTFExporter` from Python after checking its symbol), run `motion.py check`, and read the notifies and root motion flags through Python.
 
 ## A Llama model connected to Unreal 5.9

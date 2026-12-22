@@ -1,12 +1,13 @@
 """Hand the key poses of a clip to NVIDIA Kimodo, then pick the best of the takes it makes and finish it.
 
   python kimodo.py send clip.json "A person throws a quick jab." [-o folder] [--takes 8] [--seed 1] [--frames 0,5,8,28]
-  python kimodo.py best takes [--clip clip.json] [-o outdir]
+  python kimodo.py best takes [--clip clip.json --sent folder] [-o outdir]
   python kimodo.py selftest
 
 send: puts the poses on Kimodo's own skeleton, writes a folder that Kimodo reads and prints the command. It does not run Kimodo.
 best: puts every take on the skeleton of motion.py, gives it human wrists and working fingers, ranks the takes by the checks and writes
 the winner as .glb. With --clip the key poses, the timing, the hands and the root come from the clip, and the movement between them from the take.
+--sent tells it on which frames the poses were handed over, so that the clip can be changed and re-timed afterwards.
 Same space and units as motion.py, which does the posing and the measuring.
 """
 import argparse, json, tempfile
@@ -327,7 +328,7 @@ def send(path, text, out=None, takes=8, seed=1, frames=None):
                     + [f"  CHECK YOUR CLIP FIRST  {x}" for x in notes]
                     + (["  NOTE  the prompt has more than one full stop. Kimodo was made for one sentence"] if "." in text.rstrip(".") else [])
                     + ["", "RUN", f"  kimodo_gen --input_folder {quote(out)} --model {MODEL} --bvh --bvh_standard_tpose --output {quote(results)}", "", "THEN",
-                       f"  python {quote(Path(__file__))} best {quote(results)} --clip {quote(path)}" + (f" --frames {','.join(map(str, given))}" if given else "")]))
+                       f"  python {quote(Path(__file__))} best {quote(results)} --clip {quote(path)} --sent {quote(out)}" + (f" --frames {','.join(map(str, given))}" if given else "")]))
     return out
 
 
@@ -354,7 +355,7 @@ def compare(rows, frames, fps, path):
     sheet.save(path)
 
 
-def best(paths, clip_path=None, outdir="out", frames=None, first=0, last=None, hands="relaxed"):
+def best(paths, clip_path=None, outdir="out", frames=None, first=0, last=None, hands="relaxed", sent=None):
     paths = [p if p.exists() else p.with_name(p.name + ".bvh") for p in map(Path, paths)]                    # a single take gets no folder
     files = [f for p in paths for f in (sorted(q for q in p.iterdir() if q.suffix.lower() in (".bvh", ".glb")) if p.is_dir() else [p] if p.exists() else [])]
     if not files:
@@ -363,6 +364,10 @@ def best(paths, clip_path=None, outdir="out", frames=None, first=0, last=None, h
     if clip_path:
         clip, chans = read_clip(clip_path)
         (picked, when, _), own = handed(clip, frames), solve(clip, chans)[:2]
+        if sent:
+            when = json.loads((Path(sent) / "constraints.json").read_text())[0]["frame_indices"][1:-1]
+            if len(when) != len(picked):
+                fail(f"{len(when)} poses were handed over in {sent}, and the clip has {len(picked)} now ({','.join(map(str, picked))}). Name the same ones with --frames, or make new takes.")
         at = np.interp(np.arange(clip["length"] + 1), picked, when)
     fps, events, w = clip.get("fps", FPS), clip.get("events", {}), clip.get("weapon")
     folder, rows = Path(outdir), []
@@ -520,6 +525,16 @@ def selftest():
         again, _ = quiet(best, [tmp / "out" / "cross_punch_kimodo.glb"], folder / "cross_punch.json", tmp / "again")      # a finished .glb is only ranked
         assert again[0]["bad"] == rows[0]["bad"] and not (tmp / "again" / "cross_punch_kimodo.glb").exists(), again[0]["bad"]
 
+        # the clip can be re-timed afterwards: here its wind-up gets 5 frames longer
+        send_to, _ = quiet(send, folder / "cross_punch.json", "A person punches.", tmp / "sent")
+        late = json.loads((folder / "cross_punch.json").read_text())
+        late |= {"length": late["length"] + 5, "events": {e: f + 5 for e, f in late["events"].items()}, "keys": [k | {"frame": k["frame"] + 5 * (k["frame"] > 0)} for k in late["keys"]]}
+        (tmp / "late.json").write_text(json.dumps(late))
+        fits, _ = quiet(best, [tmp / "t_1.bvh"], tmp / "late.json", tmp / "late", sent=send_to)
+        loose, _ = quiet(best, [tmp / "t_1.bvh"], tmp / "late.json", tmp / "late")
+        assert fits[0]["off"] < 5 < 3 * fits[0]["off"] < loose[0]["off"] and not fits[0]["bad"], (fits[0]["off"], loose[0]["off"], fits[0]["bad"])
+        assert "poses were handed over" in refused(best, [tmp / "t_1.bvh"], tmp / "late.json", tmp / "no", frames=[5, 10], sent=send_to)
+
         # without a clip: the faults that Kimodo makes are repaired, and the root comes along
         def faults(G, hips):
             for f, a in zip(range(40, 52), np.linspace(0, 200, 12)):
@@ -567,6 +582,7 @@ def main():
     c = sub.add_parser("best", help="takes -> the best one, finished")
     c.add_argument("takes", nargs="+", help="a folder of .bvh files, or the files. A .glb exported from Unreal is ranked as it is")
     c.add_argument("--clip", help="the clip they were made for")
+    c.add_argument("--sent", help="the folder that send wrote, so that a clip you re-timed since then still fits its takes")
     c.add_argument("-o", "--out", default="out")
     c.add_argument("--frames", type=listed, help="the same as for send, if you used it there")
     c.add_argument("--first", type=int, default=0, help="without --clip: the frame to start on")
@@ -577,7 +593,7 @@ def main():
     if a.cmd == "send":
         send(a.clip, a.prompt, a.out, a.takes, a.seed, a.frames)
     elif a.cmd == "best":
-        best(a.takes, a.clip, a.out, a.frames, a.first, a.last, a.hands)
+        best(a.takes, a.clip, a.out, a.frames, a.first, a.last, a.hands, a.sent)
     else:
         selftest()
 

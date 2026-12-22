@@ -1,20 +1,42 @@
 ---
 name: kimodo
-description: Make a game animation with NVIDIA Kimodo. Writes the Kimodo prompt and the exact command to run, then checks the exported .bvh and gives trim points, hit windows and Unreal import steps. Use when the user mentions Kimodo, wants AI-generated or motion-capture-like movement for a character, or has a .bvh from Kimodo to check, fix or bring into Unreal. Does not install or run Kimodo unless the user asks.
-argument-hint: "[what the character does] or [path to a Kimodo .bvh]"
+description: Make a game animation with NVIDIA Kimodo, an AI model trained on motion capture. Hands it the key poses of a clip so that it fills in natural movement between them, or writes a prompt for it, and gives the exact command to run. Then picks the best take, repairs its wrists and feet and writes a .glb for Unreal with trim points and hit windows. Use when the user mentions Kimodo, wants AI-generated or motion-capture-like movement for a character, or has a .bvh from Kimodo to check, fix or bring into Unreal. Does not install or run Kimodo unless the user asks.
+argument-hint: "[what the character does], [a clip.json] or [the .bvh files from Kimodo]"
 ---
 
 # Make an animation with Kimodo
 
-Kimodo turns a sentence into body motion. It gives natural weight and steps, but not exact timing. This skill covers what comes before and after it: the prompt and command, then the check and the game timing.
+Kimodo knows how bodies move, because it learned from motion capture. It does not know your timing, its hands have no working fingers and its wrists often break. So this skill does what comes before and after it: it gives Kimodo the poses or the prompt, and finishes what comes back.
 
 Shared files are in `${CLAUDE_PLUGIN_ROOT}` (two folders above this file).
 
 **Do not install or run Kimodo unless the user asks in this conversation.** It is a large download and may run on another machine. Hand over the command instead.
 
-If they gave a `.bvh`, go to step 2.
+| They have or want | Start at |
+|---|---|
+| A strike, a kick, a combo, a dodge: anything where the poses and the frames matter | 1. Key poses |
+| A walk, an idle, an everyday action, a loop, or just ideas | 2. Prompt only |
+| `.bvh` files from Kimodo | 3. Finish the takes |
 
-## 1. Before: prompt and command
+## 1. Key poses
+
+You pose, Kimodo moves. The poses, the timing, the hands and the root come back exactly as they are in the clip, so they have to be right first.
+
+1. Build the clip with the `create` skill until nothing is reported. The polish pass can wait: the movement between the poses is what Kimodo is for.
+2. Hand it over, with one sentence that says what happens and how it ends:
+
+```
+python ${CLAUDE_PLUGIN_ROOT}/scripts/kimodo.py send clip.json "A person in a fighting stance throws a quick straight punch with the left hand and returns to the stance." -o <folder>
+```
+
+It writes the two files Kimodo reads, and prints the command to run and the command for afterwards. Give the user both. `--takes` sets how many takes to make (8).
+
+- Every key with a name goes along, or every key if there are fewer than three names. Pick others with `--frames 0,5,8,28`. The first and the last one always go too.
+- The fewer poses, the more Kimodo decides. Start with stance, load, contact, follow-through and stance. Seventeen is the most, and 8.5 seconds.
+- Kimodo works at 30 fps. A clip at another rate works too, as long as no two poses fall on the same one of its frames.
+- It makes no loops, so a loop is refused. Use a prompt and cut one cycle out.
+
+## 2. Prompt only
 
 Read the Kimodo part of `references/generators.md`, and `references/brief.md`. Write a short brief with the frame budget, then one prompt per clip.
 
@@ -22,7 +44,6 @@ Read the Kimodo part of `references/generators.md`, and `references/brief.md`. W
 - Say how the move starts and ends. Leave out frame numbers, camera and clothes.
 - Ask for more time than the move needs, usually 1-2 seconds extra. It is cut afterwards.
 - It moves the body only. A sword or gun is attached to the hand in the engine.
-- Fast combat with exact hit frames suits the `create` skill better. Say so, then do what they asked.
 
 Give the command for their shell. PowerShell:
 
@@ -30,42 +51,39 @@ Give the command for their shell. PowerShell:
 kimodo_gen "A stealthy person in a low crouch dashes forward and stands up tall." --model Kimodo-SOMA-RP-v1.2 --duration 4 --num_samples 4 --seed 1 --bvh --bvh_standard_tpose --output dash
 ```
 
-- Keep `--bvh --bvh_standard_tpose`: the check needs them. BVH works with the SOMA models only.
-- With several samples the files land in a folder named after `--output`.
+For both ways:
+
+- Keep `--bvh --bvh_standard_tpose`: the next step needs them. BVH works with the SOMA models only.
+- With several takes the files land in a folder named after `--output`.
 - Under about 17 GB of video memory, run `$env:TEXT_ENCODER_DEVICE = "cpu"` first (bash: `export TEXT_ENCODER_DEVICE=cpu`). It then needs under 3 GB.
 - First-time setup, only if they ask: a Python 3.10+ environment, PyTorch, then `pip install git+https://github.com/nv-tlabs/kimodo.git`. The text encoder is a gated model, so they must accept the Llama 3 8B Instruct terms on Hugging Face and log in with `hf auth login` themselves. It was developed on Linux; NVIDIA suggests Docker on Windows.
 
-## 2. After: check the .bvh
+## 3. Finish the takes
 
 ```
-python ${CLAUDE_PLUGIN_ROOT}/scripts/motion.py check <file.bvh> -o <temp folder>
+python ${CLAUDE_PLUGIN_ROOT}/scripts/kimodo.py best <folder or .bvh files> --clip clip.json --sent <folder from send> -o <folder>
 ```
 
-Run it on every sample, **open each sheet**, and recommend one. Say why in a line. Then:
+Leave `--clip` and `--sent` out for takes from a prompt. Every take is put on the skeleton of this set, with wrists that stay human, working fingers, toes above the floor and planted feet that hold still (slips up to 8 cm). The takes are ranked by the checks, and the best one is written as `.glb` with a GIF and a sheet.
 
-- **ROOT LEFT BEHIND** is normal here. Kimodo keeps the `Root` bone still and puts all travel on the hips. Step 3 deals with it.
-- **FOOT SLIDE, POP, THROUGH THE FLOOR** are real faults. Try another sample or seed before repairing by hand.
-- **BROKEN WRIST, SPINNING HAND** are real faults too, and the usual ones in Kimodo clips: three of the four exports this check was tried on had them. Look at the hand rows of every sample and prefer the one with clean wrists. To repair one, move the turn from the hand bone to the forearm bone in Blender.
-- **possible hits** lists where the hand speeds up. Match each to a strike on the sheet; a wind-up can also be fast. Set the hit window about one frame either side, 50 ms or more.
+**Open the `_takes.png` and look.** It has one row per take, on the same frames. The ranking counts faults and jitter, not beauty. If another row moves better, run `best` on that file alone. Say in a line why you chose it.
 
-Give the result as edit notes: which frames to keep, what to speed up or hold to meet the brief, the hit windows, the cancel point and the footsteps. These are times in the **original** file; give the times after trimming too if anything is cut.
+- **FOOT SLIDE, POP** that are left are in the take itself. Use another take, or a new seed.
+- **With a clip:** a SOFT HIT or a weak pose is yours, so fix it in the clip and run `best` again. The same goes for timing: move the keys, and the takes stretch along ("a longer wind-up" does not need Kimodo again). It is the number of poses that has to stay the same. The list says how far each take was off before it was pulled to them. Past about 30 cm, make new takes.
+- **Without a clip:** the root follows the hips over the ground and does not turn. `--first 32 --last 80` cuts the part you want, and `--hands fist` (or `grip`, `open` and the others) poses the fingers. **possible hits** lists where a hand speeds up. Match each to a strike on the sheet, because a wind-up can also be fast. Set the hit window about one frame either side, 50 ms or more.
 
-If the result is wrong, use the fault table in the `prompt` skill, change one thing, and give a new command.
+To see a take as Kimodo made it, use `scripts/motion.py check take.bvh`. ROOT LEFT BEHIND is normal there, and so are broken wrists: three of the four real exports this was tried on had them.
 
-## 3. Into Unreal
+For a take from a prompt, add edit notes: which frames to keep, what to speed up or hold to meet the brief, the hit windows, the cancel point and the footsteps. Give the times after cutting. If the result is wrong, use the fault table in the `prompt` skill, change one thing, and give a new command.
 
-Unreal does not import `.bvh` files itself. Choose one:
+## 4. Into Unreal
 
-- A plugin such as [Kimodo Importer](https://www.fab.com/listings/c77fd26e-39fe-4355-b607-cce8c37de491) (third party, not tested with this set).
-- Blender: import the `.bvh` at scale 0.01, export FBX, import that. The command is in `references/unreal.md`; use `import_anim.bvh(filepath='clip.bvh', global_scale=0.01)`.
+The result is a `.glb` like every other clip of this set, so it goes in the same way, root motion included: [references/unreal.md](../../references/unreal.md). No plugin or Blender step is needed. If an Unreal or Blender connection is in this session, follow `references/connections.md` and do it there.
 
-Then retarget to their character, and:
-
-1. **Root motion:** because `Root` never moves, Enable Root Motion does nothing on its own. Have the retargeter build root motion from the pelvis, or move the hips' ground travel onto the root bone in Blender. Skip this if code moves the character.
-2. Trim, then add the notifies (`references/unreal.md`).
-
-If an Unreal or Blender connection is in this session, follow `references/connections.md` and do it there.
+Unreal 5.9 can also run Kimodo itself, inside Sequencer. That part is experimental: see "Kimodo inside Unreal" in [references/connections.md](../../references/connections.md).
 
 ## Hand over
 
-Say what was checked and what was not. Licences differ by model: SOMA and G1 models use the NVIDIA Open Model licence, SMPL-X an R&D one. Tell them to read the page of the model they ship with.
+Say what was checked and what was not. The files from `send` follow NVIDIA's description and example, but they have not been run through Kimodo yet. If it refuses them, ask for the message.
+
+Licences differ by model: SOMA and G1 models use the NVIDIA Open Model licence, SMPL-X an R&D one. Tell them to read the page of the model they ship with.

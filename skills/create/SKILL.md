@@ -27,8 +27,9 @@ Tell the user your reading in two or three lines before building: the feeling, t
 | One humanoid, body motion (the usual case) | Build it here with `scripts/motion.py` |
 | The same, and Blender MCP or Unreal MCP tools are in this session | Build and check it here first, then follow `references/connections.md` to import it, put it on their character, add events and look at it there. Search for the tools if they are not listed yet |
 | They want a Llama model in Unreal to do it | Set that up with `references/connections.md` |
-| User names Kimodo | Use the `kimodo` skill |
-| User names another generator, or wants natural motion-capture movement | Write the prompt with `references/generators.md`, plus edit notes for timing and events |
+| User names Kimodo | Use the `kimodo` skill. For combat it starts from the key poses you build here |
+| They want movement like motion capture | Build it here first. Then say that Kimodo can fill in the movement between these poses (the `kimodo` skill), and what it needs on their side |
+| User names another generator | Write the prompt with `references/generators.md`, plus edit notes for timing and events |
 | 2D sprites, creatures, faces, two characters, video | The brief plus the right prompt from `references/generators.md`. Say plainly that this set does not build those files |
 | Doors, pickups, UI, recoil | Code for their engine, with a curve, scaled by delta time |
 

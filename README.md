@@ -24,7 +24,7 @@ A Claude Code plugin for making game animations with more control. It works the 
 | `/game-anim:guide` | Walks you through the choices that matter, three easy questions at a time. "You decide" is always a fine answer |
 | `/game-anim:prompt` | Rewrites your animation prompt for the tool you will paste it into |
 | `/game-anim:audit` | Reviews an animation and gives ranked fixes, each with the frame, the cause and the change |
-| `/game-anim:kimodo` | Writes the prompt and command for NVIDIA Kimodo, then checks the `.bvh` it exports and gives trim points, hit windows and Unreal steps. You install and run Kimodo yourself |
+| `/game-anim:kimodo` | Hands your key poses, or a prompt, to NVIDIA Kimodo. Then it picks the best take, repairs its wrists and feet, and gives you a `.glb`. You install and run Kimodo yourself |
 
 `create` gives you a `.glb` with Unreal mannequin bone names, a preview GIF, a sheet of the key poses with a close-up of each hand, and a list of measured problems such as sliding feet, broken wrists, pops, or a hit window that misses the swing.
 
@@ -47,6 +47,17 @@ A strike is built the way captured ones work: the hips drive first, the hand sta
 Kicks have their own page, [references/kicks.md](references/kicks.md), and five finished ones: front, low, roundhouse, side and spinning. The knee folds and opens, the standing foot turns with the hips, the foot points or flexes, and the body leans away and stays over one leg. A second combo ends its three punches with a low kick.
 
 Every hit is compared with captured ones, and one that lands softly is called out with the reason: too slow, arm or leg too bent and by how many cm, or the body not behind it.
+
+## Your poses, movement from motion capture
+
+NVIDIA's Kimodo learned from motion capture how bodies move, but it does not know your timing, and it often breaks wrists. This set and Kimodo fill each other's gaps:
+
+1. You make the key poses here, with the timing you want.
+2. `scripts/kimodo.py send` puts them on Kimodo's skeleton and prints the command to run.
+3. Kimodo makes several takes of the movement in between.
+4. `scripts/kimodo.py best` ranks the takes, repairs them and writes the best one as a `.glb`, next to a picture that compares them all.
+
+Your poses, timing, hands, fingers and hit windows come back exactly as you made them. Change a pose or make the wind-up longer afterwards, and the same takes still fit.
 
 ## Install
 
@@ -83,10 +94,11 @@ Tested:
 - The joint and hit checks: 20 motion-captured strikes pass all of them, and each fault is noticed when it is put into a good clip. Of 33 captured kicks, 31 pass the kick checks. The other two are a jumping knee and a flying twist.
 - The eleven strikes, the five kicks, both combos, the loops, the hand poses and the poses in the joint guide, on a mannequin.
 - What the body does by itself: strikes rebuilt from a few of their own poses came closer to the captured ones than with version 1.4.
-- Reading four real Kimodo `.bvh` exports.
+- Kimodo takes: four real exports, three of them with broken or spinning wrists. All wrists came out clean, and the slides that are left are reported.
+- The hand-over to Kimodo, with stand-ins for its takes. With 20 captured strikes as takes, the movement between the poses came out four times closer to the captured one than the clip alone.
 - `create`, `prompt` and `audit` in fresh Claude Code sessions, with version 1.2. The Llama version was followed by a small Claude model, not by Llama itself.
 
-Not tested yet: importing and retargeting in Unreal, a live Unreal or Blender connection, running Kimodo, a real Llama model, a full `guide` conversation, and auditing from video. Try one simple clip first, and please open an issue if something breaks.
+Not tested yet: importing and retargeting in Unreal, a live Unreal or Blender connection, running Kimodo itself with the poses from this set, Kimodo inside Unreal 5.9, a real Llama model, a full `guide` conversation, and auditing from video. Try one simple clip first, and please open an issue if something breaks.
 
 Limits: one humanoid on a plain skeleton. No face, cloth or second character. The checks find faults, not dull poses, so watch every preview.
 
@@ -95,6 +107,8 @@ Limits: one humanoid on a plain skeleton. No face, cloth or second character. Th
 ```
 python scripts/motion.py build references/examples/walk.json -o out
 python scripts/motion.py check your_clip.glb -o out      # or a .bvh in centimetres
+python scripts/kimodo.py send references/examples/jab.json "A person throws a quick jab."
+python scripts/kimodo.py best jab_takes --clip references/examples/jab.json --sent jab_kimodo -o out
 python scripts/motion.py selftest
 ```
 
@@ -102,4 +116,4 @@ The file format is in [references/clip-format.md](references/clip-format.md). Ol
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The proportions of Kimodo's skeleton in `scripts/kimodo.py` are from [nv-tlabs/kimodo](https://github.com/nv-tlabs/kimodo) (Apache-2.0).
