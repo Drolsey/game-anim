@@ -40,7 +40,7 @@ Earlier faults matter more. There is no use polishing overlap on a move that ans
 2. **Response and timing.** First visible change, startup, active, recovery, cancel point, against the playbook's table for its job.
 3. **Readability.** Silhouette at the key pose from where the player really sees it: from behind for their own character, from the front for an enemy. Wind-up unlike other moves. Is the strongest pose the important one?
 4. **Weight and body mechanics.** Order of force from the ground up, hips, balance, contacts, opposition, how it stops.
-5. **Joints.** Does the forearm turn between the poses, or does the hand keep one angle? Does the shoulder go with the reach? Do the wrists bend a little, and never spin or break? Most clips that feel stiff fail here, and nobody sees it from a distance, so look at the hand rows. `references/joints.md` has the questions and the ranges of real strikes.
+5. **Joints.** Does the forearm turn between the poses, or does the hand keep one angle? Does the shoulder go with the reach? Do the wrists bend a little, and never spin or break? Clips that feel stiff often fail here, and it is hard to see from a distance, so look at the hand rows. `references/joints.md` has the questions and the ranges of real strikes.
 6. **Spacing and polish.** Arcs, offsets, holds, settle, pops, left-right mirroring.
 7. **Fitting the game.** Loop seam, start and end poses, root motion against capsule, blend lengths, notify states, hit window coverage, frame-rate independence.
 

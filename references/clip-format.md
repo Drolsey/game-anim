@@ -22,7 +22,7 @@ Working examples: [cross_punch.json](examples/cross_punch.json) (empty hands, wi
 
 - `length` is the last frame. A 30-frame clip has frames 0 to 30.
 - `weapon` is optional. `length` is only drawn in the preview. `offhand` locks the other hand to the grip, that many cm below the main hand, so leave it out for one-handed weapons and do not key that hand when it is set.
-- `hands` is optional and is about empty hands. A `fist` stays firm, a `relaxed` hand trails a little and bends at the wrist. Left out, hands are fists in an unarmed clip with a `hit_start`, and relaxed otherwise.
+- `hands` is optional and is about empty hands: `"fist"` or `"relaxed"` for both, or one for each as above. A fist stays firm, a relaxed hand trails a little and bends at the wrist. Left out, hands are fists in an unarmed clip with a `hit_start`, and relaxed otherwise.
 - `events` are any names. `hit_start` and `hit_end` are checked against the swing.
 - A key lists **only the controls that change there**. Each control has its own timeline, which is how you offset parts: key the hips at frame 10 and the hand at frame 13.
 - Two entries may share a frame, when controls need different easing.
@@ -80,7 +80,7 @@ Set `"hands_space": "world"` on the clip when hands hold something fixed, such a
 - `peak speed order` should run hips, chest, hand for a powerful strike.
 - Numbers cannot see a dull pose. **Open the sheet** and ask: could I name this action from the outline alone, in the game camera row? Is the contact pose the strongest one?
 - The game camera row looks from behind, which is how players see their own character. **Judge an enemy in the front 3/4 row**, because the player faces it.
-- The red line is the path of the weapon tip (or right hand). Look for a clean curve.
+- The red line is the path of the weapon tip, or of the faster hand. Look for a clean curve.
 - **Look at the two hand rows.** The palm is light, the back of the hand dark, the thumb yellow, and the white stripe is the thumb side of the forearm. [What to ask](joints.md#look-at-the-hands).
 - `wrist_r: -13..9 deg to the palm, 8..12 to the thumb; forearm turns 54; ... shoulder moves 19` describes one arm over the whole clip. A minus is the other way: to the back of the hand, or to the little finger. On the striking arm the forearm should turn 40 or more and the wrist should bend through 10 or more.
 

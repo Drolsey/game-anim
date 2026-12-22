@@ -31,7 +31,7 @@ The script plans the shoulder, elbow, forearm and wrist over the whole move. Lea
 
 ## Empty-hand poses
 
-Built with the script and checked on a mannequin. The left foot is ahead, and the free hand is back at its guard. `palm` and `elbow` are seen from the chest, hands are not. To mirror a pose, swap `l` and `r` and change the sign of every *right* number, `tilt` and `turn`.
+Built with the script and checked on a mannequin. The left foot is ahead, the hips turn about half as far as the chest, and the free hand is back at its guard. `palm` and `elbow` are seen from the chest, hands are not. To mirror a pose, swap `l` and `r` and change the sign of every *right* number, `tilt` and `turn`.
 
 | Pose | Chest `turn` | Hand | Palm | Elbow |
 |---|---|---|---|---|

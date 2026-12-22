@@ -2,6 +2,8 @@
 
 A Claude Code plugin for making game animations with more control. It works the way a game animator does: work out what the move should *feel* like, turn that into frames, weight and key poses, then build it and measure the result.
 
+![Stick-figure preview of a cross punch from three sides, with a close-up of each hand turning over](docs/cross_punch.gif)
+
 | Greatsword heavy attack | Ogre slam with a long warning |
 |---|---|
 | ![Stick-figure preview of a heavy greatsword swing](docs/greatsword_heavy.gif) | ![Stick-figure preview of an ogre slam](docs/ogre_slam.gif) |
@@ -16,7 +18,13 @@ A Claude Code plugin for making game animations with more control. It works the 
 | `/game-anim:audit` | Reviews an animation and gives ranked fixes, each with the frame, the cause and the change |
 | `/game-anim:kimodo` | Writes the prompt and command for NVIDIA Kimodo, then checks the `.bvh` it exports and gives trim points, hit windows and Unreal steps. You install and run Kimodo yourself |
 
-`create` gives you a `.glb` with Unreal mannequin bone names, a preview GIF, a sheet of the key poses, and a list of measured problems such as sliding feet, pops, or a hit window that misses the swing.
+`create` gives you a `.glb` with Unreal mannequin bone names, a preview GIF, a sheet of the key poses with a close-up of each hand, and a list of measured problems such as sliding feet, broken wrists, pops, or a hit window that misses the swing.
+
+## Hands and joints
+
+Arms are planned over the whole move, the way they work in a body: the shoulder goes with the reach, the elbow leads, the forearm turns the palm over, and the wrist bends a little and never spins. Wrists and forearms stay inside the average adult range. You can also say it in plain words, such as "palm down at the hit" or "elbow level in the hook".
+
+`audit` looks for the same things in any clip: broken, spinning or frozen wrists, locked shoulders, flipping elbows, and a body that stops all at once like a robot. The advice and the pose tables are in [references/joints.md](references/joints.md).
 
 ## Install
 
@@ -47,11 +55,15 @@ Try it:
 
 ## What has and has not been tested
 
-Tested: building and measuring clips, the glTF files against the Khronos validator, and `create`, `prompt` and `audit` in fresh Claude Code sessions. The Llama version was followed by a small Claude model, not by Llama itself.
+Tested:
 
-The `.bvh` reader was tested on files written in Kimodo's layout, not on a real Kimodo export.
+- Building and measuring clips. The `.glb` files pass the Khronos validator, and in Blender 5.3 every bone lands where the script put it.
+- The joint checks: 20 motion-captured strikes pass all of them, and each fault is noticed when it is put into a good clip.
+- The poses in the joint guide, on a mannequin.
+- Reading four real Kimodo `.bvh` exports.
+- `create`, `prompt` and `audit` in fresh Claude Code sessions, with version 1.2. The Llama version was followed by a small Claude model, not by Llama itself.
 
-Not tested yet: running Kimodo, a live Unreal or Blender connection, importing and retargeting in either one, a real Llama model, a full `guide` conversation, and auditing from video. Try one simple clip first, and please open an issue if something breaks.
+Not tested yet: importing and retargeting in Unreal, a live Unreal or Blender connection, running Kimodo, a real Llama model, a full `guide` conversation, and auditing from video. Try one simple clip first, and please open an issue if something breaks.
 
 Limits: one humanoid on a plain skeleton. No fingers, face, cloth or second character. The checks find faults, not dull poses, so watch every preview.
 
@@ -63,7 +75,7 @@ python scripts/motion.py check your_clip.glb -o out      # or a .bvh in centimet
 python scripts/motion.py selftest
 ```
 
-The file format is in [references/clip-format.md](references/clip-format.md). The timing figures and their sources are in [references/playbook.md](references/playbook.md).
+The file format is in [references/clip-format.md](references/clip-format.md). Clips written for 1.2 still build, with different arms: they look more natural, but a hand or blade that was out of human reach is now reported. The timing figures and their sources are in [references/playbook.md](references/playbook.md).
 
 ## License
 

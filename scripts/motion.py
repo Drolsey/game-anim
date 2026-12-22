@@ -75,8 +75,10 @@ def read_clip(path):
             if name not in DEFAULTS:
                 fail(f"frame {f}: unknown control '{name}'. Known: {', '.join(DEFAULTS)}")
             parts = ROT if name.endswith("_rot") else WRIST if name.startswith("wrist") else None
-            if v is None and name.startswith(("elbow", "palm")):
-                chans.setdefault(name, {})[f] = (None, ease)                # back to automatic
+            if v is None:                             # back to automatic
+                if not name.startswith(("elbow", "palm")):
+                    fail(f"frame {f}: {name} cannot be null, only an elbow or a palm can go back to automatic")
+                chans.setdefault(name, {})[f] = (None, ease)
                 continue
             if parts:
                 if not isinstance(v, dict) or set(v) - set(parts):
@@ -90,7 +92,11 @@ def read_clip(path):
             want = len(DEFAULTS[name] or [0, 0, 0])
             if len(v) != want:
                 fail(f"frame {f}: {name} needs {want} number(s), got {len(v)}")
+            if name.startswith(("elbow", "palm", "blade")) and not any(v):
+                fail(f"frame {f}: {name} is a direction, so it cannot be all zeros")
             chans.setdefault(name, {})[f] = (v, ease)
+    if isinstance(clip.get("hands"), str):            # one word for both
+        clip["hands"] = dict.fromkeys("lr", clip["hands"])
     weapon = clip.get("weapon", {})
     free = "l" if weapon.get("hand", "r") == "r" else "r"
     unused = [c for c in (f"hand_{free}", f"palm_{free}", f"wrist_{free}", f"blade_{free}") if c in chans]
@@ -924,6 +930,7 @@ def painter(data):
         tip = X[:, h] + unit(M[:, B.get(f"weapon_{weapon[0]}", h), :3, 2]) * weapon[1] / 100
         pts = np.concatenate([pts, tip])
     pts = np.concatenate([pts, pts * [1, 0, 1]])
+    trail = tip if weapon else max((X[:, B[f"hand_{s}"]] for s in "rl"), key=lambda p: norm(np.diff(p - X[:, B["pelvis"]], axis=0)).max())
 
     def camera(az, el):
         """right, up, and towards the viewer"""
@@ -945,7 +952,6 @@ def painter(data):
         g = X[f, B["pelvis"]] * [1, 0, 1]
         for v in (LEFT, FWD):
             d.line([o(g - v * .6), o(g + v * .6)], fill="#c9ced6")
-        trail = tip if weapon else X[:, B["hand_r"]]
         if f:
             d.line([o(p) for p in trail[max(0, f - 8):f + 1]], fill="#e5484d", width=2)
         for a, b in links:
@@ -1127,7 +1133,7 @@ def joint_tests(run, tmp):
     # a palm that faces along its own forearm is reported
     hook = {"chest_rot": {"turn": 50}, "hand_l": [48, 2, 8], "elbow_l": [-.3, -1, .1]}
     for way, told in (("back", True), ("in", False)):
-        notes = run("hook", keys=[{"frame": 0, "pose": hook | {"palm_l": way}}], hands={"l": "fist"}, **plain)[2]
+        notes = run("hook", keys=[{"frame": 0, "pose": hook | {"palm_l": way}}], hands="fist", **plain)[2]
         assert any("PALM OUT OF REACH" in x for x in notes) == told, (way, notes)
 
     # a blade nobody could hold that way is reported, and the wrist stays whole
@@ -1143,10 +1149,11 @@ def joint_tests(run, tmp):
     assert not any(b.startswith(("LOOP POPS", "ELBOW")) for b in bad) and step[-2:].max() < 1.5 * step[:-2].max(), (bad, step)
 
     # what cannot be done is refused, not ignored
-    for pose in ({"palm_r": "sideways"}, {"wrist_r": {"twist": 5}}, {"wrist_r": {"bend": 5}, "blade_r": [1, 0, 0]}):
+    for pose, more in (({"palm_r": "sideways"}, {}), ({"palm_r": [0, 0, 0]}, {}), ({"hand_r": None}, {}), ({"wrist_r": {"twist": 5}}, {}),
+                       ({"wrist_r": {"bend": 5}, "blade_r": [1, 0, 0]}, {}), ({}, {"hands": "claw"})):
         try:
-            run("refused", keys=[{"frame": 0, "pose": pose}], **plain)
-            raise AssertionError(f"{pose} must be refused")
+            run("refused", keys=[{"frame": 0, "pose": pose}], **plain | more)
+            raise AssertionError(f"{pose} {more} must be refused")
         except SystemExit:
             pass
 
