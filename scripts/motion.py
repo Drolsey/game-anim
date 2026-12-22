@@ -628,7 +628,8 @@ def solve(clip, chans, stepped=False):
         palm = faced_by * facing                      # left alone, an empty hand turns over as it reaches forward, and a grip follows the blade
         if not armed:
             palm = palm + (1 - faced_by) * (where @ FACING - 3 * np.maximum(where[:, 3:] - .5, 0) * UP) * [k, 1, 1]
-        trust = 36 - (6 if armed else 22) * bent_by, 25 if armed else 15 - 3 * faced_by, 30 / np.maximum(faced_by, 1e-6)
+        # captured is set by kimodo.py: the elbows come from a take, so the palms do not move them
+        trust = 4 if clip.get("captured") else 36 - (6 if armed else 22) * bent_by, 25 if armed else 15 - 3 * faced_by, 30 / np.maximum(faced_by, 1e-6)
         el, wr, sd, roll, short[hand] = arm(k, to, pole, palm, local(blade) if armed else None, local(edge) if armed else None,
                                             trust, 99 if stepped else 30 / fps, smooth, loop)
         P[f"lowerarm_{s}"], P[hand] = sh + turned(spine, el), sh + turned(spine, wr)
