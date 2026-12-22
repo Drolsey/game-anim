@@ -23,7 +23,7 @@ Gameplay clips are often changed or cut, so keep work rough until timing is prov
 - **The camera is not yours.** Poses must read from the gameplay camera and from all sides. Push poses further and hold them longer than real life.
 - **It repeats hundreds of times.** A quirk that charms once grates by the fiftieth loop. Keep idles and walks modest.
 - **Every clip is joined to another.** A slow crossfade into an attack hides its wind-up, so start the vital pose after the blend, or shorten the blend.
-- **Nothing starts or stops all at once.** Parts arriving together is the classic beginner mistake.
+- **Nothing starts or stops all at once.** Parts that set off together are the classic beginner mistake. The one moment they may share is the hit.
 - **Arcs, with exceptions.** Natural paths curve. Break the arc on purpose at an impact, such as a head snapping from a punch.
 
 Five lenses to judge any game clip: **feel** (response, momentum, feedback), **fluidity** (blends, cycles, settling), **readability** (silhouette, camera, balance), **context** (does it stand out or repeat as it should), **elegance** (simplest set of clips that does the job).
@@ -72,7 +72,7 @@ Idle loops run 60-150 frames. Breathing lifts the chest 1-2 cm and the hips less
 
 ## Body mechanics
 
-- **Force travels from the ground up:** foot pushes, hips turn, chest follows, shoulder, elbow, hand, then the weapon tip. Each link peaks 1-3 frames after the one before.
+- **Force travels from the ground up:** foot pushes, hips turn, chest follows, shoulder, elbow, hand, then the weapon tip. Each link starts a little after the one before. In a strike they all arrive together, within about a frame ([strikes.md](strikes.md)).
 - **An arm is a chain as well.** The shoulder goes with the reach, the elbow leads, the forearm turns the palm over on the way, and the wrist gives a little at the end. [joints.md](joints.md) has the poses and the numbers.
 - **Balance:** standing still, the hips sit over the feet. Off balance means a step or a fall is coming.
 - **Every step is a caught fall.** Lowest point just after contact, highest as the legs pass or push off.
@@ -84,7 +84,7 @@ Idle loops run 60-150 frames. Breathing lifts the chest 1-2 cm and the hips less
 
 ## By type of motion
 
-**Player attack.** Show change by frame 1-2. Ready, wind-up, hips lead, contact, follow-through, settle, ready. Contact pose is the strongest silhouette. A straight overhead slash hides behind the character's own back in third person, so tilt the arc. For combos, end each swing where the next begins. When the weapon crosses a wide arc in one or two frames, the eye loses it: add a smear frame or a weapon trail, with sound, effects and camera shake as events on the contact.
+**Player attack.** Show change by frame 1-2. Ready, load, fire (hips and chest on their way, hand still back), hit, follow-through, settle, ready. [strikes.md](strikes.md) has the poses for eleven strikes. Contact pose is the strongest silhouette. A straight overhead slash hides behind the character's own back in third person, so tilt the arc. For combos, end each swing where the next begins. When the weapon crosses a wide arc in one or two frames, the eye loses it: add a smear frame or a weapon trail, with sound, effects and camera shake as events on the contact.
 
 **Enemy attack.** The warning pose has to be unlike every other pose that enemy has. Add sound and a held beat. Let it track the player during the wind-up, then stop tracking before the strike, so a dodge works. Recovery is the player's reward.
 

@@ -26,6 +26,12 @@ Arms are planned over the whole move, the way they work in a body: the shoulder 
 
 `audit` looks for the same things in any clip: broken, spinning or frozen wrists, locked shoulders, flipping elbows, and a body that stops all at once like a robot. The advice and the pose tables are in [references/joints.md](references/joints.md).
 
+## Hits that land
+
+A strike is built the way captured ones work: the hips drive first, the hand stays back until the last moment, then everything arrives together with the arm nearly straight. There are eleven finished strikes to start from (jab, cross, hooks, uppercut, body shot, overhand, shove, slash, backhand and thrust), all in [references/strikes.md](references/strikes.md) with the numbers behind them.
+
+Every attack is compared with those numbers, and one that lands softly is called out with the reason: too slow, arm too bent, or the body not behind it.
+
 ## Install
 
 In Claude Code:
@@ -58,8 +64,8 @@ Try it:
 Tested:
 
 - Building and measuring clips. The `.glb` files pass the Khronos validator, and in Blender 5.3 every bone lands where the script put it.
-- The joint checks: 20 motion-captured strikes pass all of them, and each fault is noticed when it is put into a good clip.
-- The poses in the joint guide, on a mannequin.
+- The joint and hit checks: 20 motion-captured strikes pass all of them, and each fault is noticed when it is put into a good clip.
+- The eleven strikes and the poses in the joint guide, on a mannequin.
 - Reading four real Kimodo `.bvh` exports.
 - `create`, `prompt` and `audit` in fresh Claude Code sessions, with version 1.2. The Llama version was followed by a small Claude model, not by Llama itself.
 
@@ -75,7 +81,7 @@ python scripts/motion.py check your_clip.glb -o out      # or a .bvh in centimet
 python scripts/motion.py selftest
 ```
 
-The file format is in [references/clip-format.md](references/clip-format.md). Clips written for 1.2 still build, with different arms: they look more natural, but a hand or blade that was out of human reach is now reported. The timing figures and their sources are in [references/playbook.md](references/playbook.md).
+The file format is in [references/clip-format.md](references/clip-format.md). Older clips still build. Since 1.3 their arms look more natural, and a hand or blade out of human reach is reported. Since 1.4 their arms speed up into a hit, and a soft hit is reported. The timing figures and their sources are in [references/playbook.md](references/playbook.md).
 
 ## License
 

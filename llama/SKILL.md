@@ -54,16 +54,18 @@ What feel words mean:
 
 | Word | Change |
 |---|---|
-| heavy | Longer wind-up. Hips arrive 2-4 frames before the hand. Hips drop 8-15 cm at the hit. Slow settle |
+| heavy | Longer wind-up and slow settle. Hips drop 8-15 cm. Keep the last 3-5 frames before the hit as fast as they are |
 | fast, light | Short wind-up. Hips drop under 5 cm. Short recovery |
-| snappy | 2-4 frames from wind-up to hit. Hold the hit pose 2-3 frames |
+| snappy | 3 frames from wind-up to hit. Hold the hit pose 2 frames |
 | smooth | Hips, chest and hand offset by 2-4 frames. No holds |
 | scary | Long still hold before the strike, then very fast |
 | tired | Chest lean 10-20. Slow rise, fast drop |
 
 **Step 2. Copy the closest example** from the `examples` folder to a new file, then change its numbers. Do not write the file from nothing.
-- `cross_punch.json`: punch, kick or anything with empty hands
-- `greatsword_heavy.json`: player attack with a weapon and a step
+- `jab.json`, `cross_punch.json`, `lead_hook.json`, `rear_hook.json`, `uppercut.json`, `body_shot.json`, `overhand.json`: punches. Use `cross_punch.json` for a kick or anything else with empty hands
+- `shove.json`: push with both hands
+- `slash.json`, `backhand.json`, `thrust.json`: one-handed sword, cut from the right, cut from the left, stab
+- `greatsword_heavy.json`: heavy attack with a two-handed weapon
 - `ogre_slam.json`: enemy attack with a long warning
 - `walk.json`: loop
 
@@ -72,17 +74,18 @@ Positions are `[forward, right, up]` in cm. Left side is negative right.
 | Control | Meaning | Normal values |
 |---|---|---|
 | `hips` | Hip position in the world | up: standing 90, fighting 86, deep lunge 72 |
-| `hips_rot`, `chest_rot`, `head_rot` | `lean` forward, `tilt` right, `turn` right, in degrees | -50 to 50 |
+| `hips_rot`, `chest_rot`, `head_rot` | `lean` forward, `tilt` right, `turn` right, in degrees | hips -40 to 50, chest -80 to 90 |
 | `foot_l`, `foot_r` | Ball of the foot in the world. Up 0 is on the ground | Same numbers at two keys means it stays planted |
 | `foot_l_rot`, `foot_r_rot` | `lean` 35 lifts the heel | |
-| `hand_l`, `hand_r` | Hand, measured from the middle of the shoulders | guard `[22, 18, 5]`, overhead `[5, 14, 35]`, hanging `[4, 26, -52]`. Stay within 50 of the shoulder |
+| `hand_l`, `hand_r` | Hand, measured from the middle of the shoulders | guard `[22, 18, 5]`, overhead `[5, 14, 35]`, hanging `[4, 26, -52]`. A straight punch lands at `[70, 10, 6]` |
 | `palm_l`, `palm_r` | Where the palm of an empty hand faces | `"in"` (to the other hand), `"down"`, `"up"`, `"back"` (to yourself), `"forward"`, `"out"` |
 | `blade_r` | Direction the weapon points | `[1, 0, 0]` is forward |
 | `wrist_r` | Bends an empty hand a little: `{"bend": 10}` to the palm, `-10` to the back | -10 to 15 |
 | `elbow_r` | Direction the elbow points | Leave it out. For a hook use `[-0.3, 1, 0.1]`, then `null` at the next key |
 | `root` | Ground position of the character | Moves with the hips |
 
-- **An attack uses the whole body.** Keep the foot and hip keys from the example and scale them down for a light move. Do not delete them. One foot is 40 cm or more ahead, the chest turns 25 degrees or more into the hit, and the free hand pulls back as the other goes out.
+- **An attack uses the whole body.** Keep the foot, hip and chest keys from the example and scale them down for a light move. Do not delete them.
+- **Do not change the 3 frames before the hit.** The strike examples have a key named `load`, then `fire` one frame before the hit, then `hit`. In `fire` the hips are already moving and the hand is still back. That gives the hit its power. For a longer wind-up, add the same number to every frame from 3 on, to `length` and to the events.
 - **Hands do not turn with the chest.** When the chest turns, move the guard hand too. For a chest turned 40 to the right, guard is right `[6, 28, 7]` and left `[37, -13, 5]`.
 - **Turn the palms, or the arms look stiff.** Give an empty hand a different palm in the guard and at the hit:
 
@@ -114,8 +117,9 @@ It needs Python with numpy and Pillow. If you have no terminal tool, give the us
 |---|---|
 | OUT OF REACH | Move that hand closer, or the hips forward |
 | FOOT SLIDE | Use the same foot numbers at both keys, or lift the foot (up 8) between them |
-| ARM LEADS THE BODY | Move the hips key 2-3 frames earlier |
-| EVERYTHING AT ONCE | Same: hips first, then chest, then hand |
+| SOFT HIT | Compare your keys `load`, `fire` and the hit with the example, and copy back the numbers and the frames that differ |
+| ARM LEADS THE BODY | Move the hips key of the load 2 frames earlier |
+| EVERYTHING AT ONCE | The same |
 | ARM ONLY | Change each thing it names: turn the chest, move the hips, pull back the free hand, set one foot ahead |
 | HIT WINDOW MISSES THE SWING | Move `hit_start` and `hit_end` so the fastest hand frame is between them |
 | HIT WINDOW TOO SHORT | Make `hit_end` at least 2 frames after `hit_start` |
@@ -127,6 +131,7 @@ It needs Python with numpy and Pillow. If you have no terminal tool, give the us
 | SPINNING HAND | Put more frames between the two palm keys around that frame |
 | WELDED WRIST | Give that hand a different palm at two keys |
 | ELBOW FLIPS | Move that hand 15 cm or more from its shoulder at that frame |
+| ELBOW STICKS OUT | Move that hand 40 cm or more from its own shoulder at those frames |
 | ROBOT STOPS | At the listed frames, move the hips key 2 frames earlier and the free hand and head keys 2 frames later. Lower the hips 2-3 cm there |
 | POP | Fix TOO CLOSE first. Then look at the key before that frame: if it says `accelerate` and nothing is hit there, change it to `settle`. If the key at that frame says `settle` and is not the hit, change it to `smooth`. If it stays, add a key for that body part halfway between the keys around that frame |
 | THROUGH THE FLOOR | Set that foot's up value to 0 or more |

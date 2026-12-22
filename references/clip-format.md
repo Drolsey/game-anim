@@ -9,7 +9,7 @@ python <plugin>/scripts/motion.py build clip.json -o out --stepped  # blocking p
 
 It writes `<name>.glb` (skeleton with Unreal mannequin bone names, simple box body), `<name>.gif`, `<name>_sheet.png` (each key pose from the side, front 3/4 and game camera, then a close-up of each hand), and prints measurements and problems. The character is always 180 cm tall; retargeting handles other sizes.
 
-Working examples: [cross_punch.json](examples/cross_punch.json) (empty hands, with palms and offset parts), [greatsword_heavy.json](examples/greatsword_heavy.json) (player attack with a step), [ogre_slam.json](examples/ogre_slam.json) (enemy attack with a long warning) and [walk.json](examples/walk.json) (loop). Read the closest one before writing a clip, and [joints.md](joints.md) before posing arms.
+Working examples: eleven [strikes](strikes.md#eleven-strikes-to-start-from) with fists or a one-handed sword, [greatsword_heavy.json](examples/greatsword_heavy.json) (two-handed player attack), [ogre_slam.json](examples/ogre_slam.json) (enemy attack with a long warning) and [walk.json](examples/walk.json) (loop). Start from the closest one instead of an empty file. Read [strikes.md](strikes.md) before any attack, and [joints.md](joints.md) before posing arms.
 
 ## File
 
@@ -41,7 +41,7 @@ Rotations are degrees: `lean` forward, `tilt` to the character's right, `turn` t
 | `hips_rot`, `chest_rot`, `head_rot` | `{lean, tilt, turn}` | Each is measured against the **world**, not its parent. Opposing hips and chest is just opposite `turn` values. Chest follows the hips if never keyed; the head looks forward |
 | `foot_l`, `foot_r` | `[f, r, up]` in the world | The **ball** of the foot, 14 cm ahead of the ankle. `up: 0` is planted. Repeat the same value at two keys to hold a plant |
 | `foot_l_rot`, `foot_r_rot` | `{lean, tilt, turn}` | `lean: 35` lifts the heel and pivots on the toes. `lean: -20` lifts the toes for a heel strike (raise the ball to 5) |
-| `hand_l`, `hand_r` | `[f, r, up]` from the **middle of the shoulder line** | Travels with the body but **does not turn with it**: when the chest turns, move the hand too ([how](joints.md#empty-hand-poses)). Arms reach 54 from the shoulder, which is 18 to the side. With a square chest, hanging is `[4, 26, -52]`, guard `[22, 18, 5]`, overhead `[5, 14, 35]`. Never keyed, it hangs from its shoulder |
+| `hand_l`, `hand_r` | `[f, r, up]` from the **middle of the shoulder line** | Travels with the body but **does not turn with it**: when the chest turns, move the hand too ([how](joints.md#empty-hand-poses)). Arms reach 54 from the shoulder, which is 18 to the side, and the shoulder adds up to 8 forward or up. With a square chest, hanging is `[4, 26, -52]`, guard `[22, 18, 5]`, overhead `[5, 14, 35]`. Never keyed, it hangs from its shoulder |
 | `palm_l`, `palm_r` | `in`, `out`, `down`, `up`, `back`, `forward`, or a direction | Which way the palm faces, from the chest. **Key it on every empty hand that matters.** `in` is towards the other hand, `back` towards yourself |
 | `blade_l`, `blade_r` | direction `[f, r, up]` | Where a held weapon points. Any length. `[1, 0, 0]` is a thrust. It decides the forearm and the wrist of that hand |
 | `wrist_l`, `wrist_r` | `{bend, side}` | An accent on an empty hand, in degrees: `bend` to the palm, `side` to the thumb |
@@ -66,8 +66,8 @@ Set `"hands_space": "world"` on the clip when hands hold something fixed, such a
 ## Habits that make it look right
 
 1. Write feet and hips first. If the weight is wrong, no arm pose will save it.
-2. For an attack, key the hips arriving 2-3 frames before the hands, while the hands are still back. Do the same at every change of direction: hips first, chest 1-2 frames later, head and free hand last. Parts that all stop on one frame look like a robot.
-3. Put the whole body behind a strike, even a light one: one foot ahead, chest turning 25 degrees or more, the free hand pulling back. A clip can be free of errors and still be an arm moving on a statue.
+2. In a strike the parts start one after another and arrive together: the hips are already moving forward while the hand still loads, and hips, chest and hand all get there on the hit. At other changes of direction, and when settling, let the hips go first, the chest 1-2 frames later, the head and the free hand last. Parts that all stop on one frame look like a robot.
+3. Put the whole body behind a strike, even a light one: a step or a push of the hips, a chest that turns 100 degrees or more from the load to the hit, a free hand that pulls back. A clip can be free of errors and still be an arm moving on a statue. [strikes.md](strikes.md) has the poses and the numbers.
 4. Give a swing a key in the middle to choose its path. Across more than about 120 degrees it needs one.
 5. Aim the palms: a different side of the hand in the guard, the load and the contact. Then the forearm turns the way a real one does.
 6. Put a small overshoot key after the contact, then a key drifting back 1-3 cm over the next 6-10 frames. That is the moving hold.
@@ -77,7 +77,7 @@ Set `"hands_space": "world"` on the clip when hands hold something fixed, such a
 ## Reading the result
 
 - Fix everything under PROBLEMS, or say why it is intended.
-- `peak speed order` should run hips, chest, hand for a powerful strike.
+- `the hit: hand_r 23 m/s, the shoulder behind it 11 m/s, elbow 9 deg from straight, hips 25 ms ahead of the hand` compares a strike with captured ones, whose ranges follow in brackets. Lower than those looks soft.
 - Numbers cannot see a dull pose. **Open the sheet** and ask: could I name this action from the outline alone, in the game camera row? Is the contact pose the strongest one?
 - The game camera row looks from behind, which is how players see their own character. **Judge an enemy in the front 3/4 row**, because the player faces it.
 - The red line is the path of the weapon tip, or of the faster hand. Look for a clean curve.

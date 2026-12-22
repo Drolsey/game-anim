@@ -22,9 +22,9 @@ Translate feel words into settings. Combine rows when several words apply. Where
 
 | Word | What the body does | Settings to change |
 |---|---|---|
-| heavy, weighty, powerful | Hips move first and drop, the object lags, the body has to catch itself | Longer wind-up; hips 2-4 frames ahead of the hand; hips drop 8-15 cm at impact; slow settle of 8 or more frames; swing starts slow and ends fast |
+| heavy, weighty, powerful | Hips move first and drop, the object lags, the body has to catch itself | Longer wind-up; hips already driving forward while the hands are still back; hips drop 8-15 cm; slow settle of 8 or more frames; swing starts slow and ends fast, and its last 3-5 frames stay as quick as in a light move |
 | light, quick, nimble | Small wind-up, weight on the toes, little settling | Short startup; hips drop under 5 cm; parts offset by 1 frame; recover in under 8 frames |
-| snappy, crisp, punchy | Strong held poses with very few frames between them | 2-4 frames from wind-up to contact; hold the contact pose 2-3 frames; no even spacing |
+| snappy, crisp, punchy | Strong held poses with very few frames between them | 3 frames from wind-up to contact, with the hand still back one frame before it ([strikes.md](strikes.md)); hold the contact pose 2 frames; no even spacing |
 | smooth, fluid, graceful | Curved paths, no full stops, each part finishes after the last | Arcs on every hand path; palms that turn over on the way; offsets of 2-4 frames; long ease-out; no holds |
 | brutal, savage, feral | Over-commits, loses balance, uses the whole torso | Chest lean 30-45 degrees; overshoot then stumble; head leads toward the target; uneven rhythm |
 | precise, disciplined, elite | No wasted motion, stable head, returns to the exact guard | Head level through the action; narrow paths; clean stop; symmetrical recovery |
