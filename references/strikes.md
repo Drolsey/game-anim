@@ -1,6 +1,6 @@
 # How to make a hit land
 
-Read this page before any attack. A hit looks soft when the arm does it alone, when it opens at an even pace, or when it stops short of the target. Contents: [What a hard hit measures](#what-a-hard-hit-measures) · [The five poses](#the-five-poses) · [The step](#the-step) · [Eleven strikes](#eleven-strikes-to-start-from) · [Combos](#combos) · [Weapons and heavy hits](#weapons-and-heavy-hits) · [What the game adds](#what-the-game-adds) · [Messages](#messages)
+Read this page before any attack, and [kicks.md](kicks.md) as well before a kick. A hit looks soft when the arm does it alone, when it opens at an even pace, or when it stops short of the target. Contents: [What a hard hit measures](#what-a-hard-hit-measures) · [The five poses](#the-five-poses) · [The step](#the-step) · [Eleven strikes](#eleven-strikes-to-start-from) · [Combos](#combos) · [Weapons and heavy hits](#weapons-and-heavy-hits) · [What the game adds](#what-the-game-adds) · [Messages](#messages)
 
 ## What a hard hit measures
 
@@ -88,13 +88,14 @@ To mirror a strike, swap `l` and `r` and change the sign of every *right* number
 
   | After one of these | The body is wound up for |
   |---|---|
-  | Jab, lead hook, backhand cut | Cross, rear hook, uppercut, body shot, overhand, slash, thrust |
-  | Cross, rear hook, uppercut, body shot, overhand, slash, thrust | Jab, lead hook, backhand cut |
+  | Jab, lead hook, backhand cut | Cross, rear hook, uppercut, body shot, overhand, slash, thrust, a kick with the back leg |
+  | Cross, rear hook, uppercut, body shot, overhand, slash, thrust, a kick with the back leg | Jab, lead hook, backhand cut |
 
 - **Hits are 7-8 frames apart:** 4-5 from a hit to the next load, then the usual 3 to the hit. Shorten the first part if you must, never the second.
 - **The arms swap places.** The fist that landed comes home while the other one loads, so no arm ever waits.
 - **The feet keep going.** The jab steps, the cross stands and pushes off its back foot, the hook steps again. Three big steps in a row would look like fencing.
 - **The last hit is the biggest:** the lowest load, the widest swing and the longest settle. Hits of equal size look like a machine.
+- **A kick needs a little longer.** [kick_combo.json](examples/kick_combo.json) puts a low kick behind the same three punches, 11 frames after the hook. The front foot steps and turns out while the hook is still swinging through, and then the [kick](kicks.md) goes as it does alone.
 
 Name the windows `hit1_start`, `hit1_end`, `hit2_start` and so on, and every hit is measured by itself.
 
@@ -117,7 +118,7 @@ The clip carries the body. The other half of an impact happens in the game, on t
 |---|---|
 | SOFT HIT: the hand reaches only ... | Load it further back, and put 3 frames between the load and the hit |
 | SOFT HIT: the shoulder behind it ... | Turn the chest more between the load and the hit, and let the step land on the hit |
-| SOFT HIT: the arm stays bent ... | Put the hand further out. For more reach, turn the chest further |
+| SOFT HIT: the arm stays bent ... | Put the hand further out, by as many cm as it says. For more reach, turn the chest further |
 | SOFT HIT: the hips are ... ahead | Add the fire pose. One frame before the hit, the hips should have only a little more than half of their way behind them |
 | ARM LEADS THE BODY | Hips first. Move their load key 2 frames earlier than the hand's |
 | EVERYTHING AT ONCE | The same. Let the hips set off while the arm is still going back |

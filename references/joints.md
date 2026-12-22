@@ -1,6 +1,6 @@
 # Hands, wrists, elbows and shoulders
 
-Stiff clips usually fail in the arms: the hand travels but keeps one angle, the shoulder stays bolted to the chest, and everything stops at once. Read this page before posing a strike, a swing or a reach. For how hard a strike lands, read [strikes.md](strikes.md) as well. Contents: [How an arm works](#how-an-arm-works) · [What to set](#what-to-set-and-what-to-leave) · [Fingers](#fingers) · [Empty-hand poses](#empty-hand-poses) · [Weapon poses](#weapon-poses) · [Nothing stops together](#nothing-stops-together) · [Look at the hands](#look-at-the-hands) · [Messages](#messages)
+Stiff clips usually fail in the arms: the hand travels but keeps one angle, the shoulder stays bolted to the chest, and everything stops at once. Read this page before posing a strike, a swing or a reach. For how hard a strike lands, read [strikes.md](strikes.md) as well. For feet and ankles in the air, [kicks.md](kicks.md#the-foot-in-the-air). Contents: [How an arm works](#how-an-arm-works) · [What to set](#what-to-set-and-what-to-leave) · [Fingers](#fingers) · [Empty-hand poses](#empty-hand-poses) · [Weapon poses](#weapon-poses) · [Nothing stops together](#nothing-stops-together) · [Look at the hands](#look-at-the-hands) · [Messages](#messages)
 
 ## How an arm works
 
@@ -131,6 +131,7 @@ The two bottom rows of the sheet show each hand, large, from the front 3/4 view.
 | ELBOW STICKS OUT | Move that hand 40 cm or more from its own shoulder, or aim its palm so that the elbow can drop |
 | ROBOT STOPS | See [Nothing stops together](#nothing-stops-together) |
 | LEVEL SHOULDERS | Leave `tilt` out of `chest_rot`, or give it: the striking shoulder up in the load, down at the hit and after it |
+| BROKEN ANKLE, KNEE TWIST, KNEE FOLDS TOO FAR | See [kicks](kicks.md#messages). They can come up in any move that lifts a foot or turns the hips a lot |
 
 In a clip made elsewhere, the first repair for a broken or spinning wrist is to move the turn from the hand bone to the forearm bone.
 

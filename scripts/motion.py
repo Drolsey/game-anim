@@ -60,9 +60,10 @@ DEFAULTS = {"root": [0, 0], "root_turn": [0], "hips": [0, 0, 94], "hips_rot": [0
             "foot_l": [14, -10, 0], "foot_r": [14, 10, 0], "foot_l_rot": [0, 0, 0], "foot_r_rot": [0, 0, 0],
             "hand_l": [4, -26, -52], "hand_r": [4, 26, -52], "elbow_l": None, "elbow_r": None,
             "blade_l": None, "blade_r": None, "palm_l": None, "palm_r": None, "wrist_l": [0, 0], "wrist_r": [0, 0],
-            "fingers_l": None, "fingers_r": None}
+            "fingers_l": None, "fingers_r": None, "ankle_l": None, "ankle_r": None}
 PALM = {"in": (0, 1, 0), "out": (0, -1, 0), "down": (0, 0, -1), "up": (0, 0, 1), "back": (-1, 0, 0), "forward": (1, 0, 0)}   # left hand; the right is mirrored
-WRIST = ("bend", "side")
+WRIST = ("bend", "side")                                  # of a hand: to the palm, to the thumb. Of a foot in the air: toes pointed, sole turned in
+ANKLE = {"point": (45, 0), "loose": (25, 0), "flex": (-15, 0)}
 AUTO = float("nan")                                       # a tilt that was left out: solve() works it out from the pose
 # Hand poses. First how an empty wrist rests with it (bent to the palm, to the thumb: never dead straight) and how many seconds it trails the forearm.
 # Then degrees: the thumb (round to the front of the palm, in to the fingers, and the fold of its two other joints), and index to little finger (three bends,
@@ -101,15 +102,17 @@ def read_clip(path):
         for name, v in key["pose"].items():
             if name not in DEFAULTS:
                 fail(f"frame {f}: unknown control '{name}'. Known: {', '.join(DEFAULTS)}")
-            parts = ROT if name.endswith("_rot") else WRIST if name.startswith("wrist") else None
+            parts = ROT if name.endswith("_rot") else WRIST if name.startswith(("wrist", "ankle")) else None
             if v is None:                             # back to automatic
-                if not name.startswith(("elbow", "palm")):
-                    fail(f"frame {f}: {name} cannot be null, only an elbow or a palm can go back to automatic")
+                if not name.startswith(("elbow", "palm", "ankle")):
+                    fail(f"frame {f}: {name} cannot be null, only an elbow, a palm or an ankle can go back to automatic")
                 chans.setdefault(name, {})[f] = (None, ease)
                 continue
+            if name.startswith("ankle") and isinstance(v, str) and v in ANKLE:
+                v = dict(zip(WRIST, ANKLE[v]))
             if parts:
                 if not isinstance(v, dict) or set(v) - set(parts):
-                    fail(f"frame {f}: {name} takes an object with {parts}")
+                    fail(f"frame {f}: {name} takes an object with {parts}" + (f" or one of: {', '.join(ANKLE)}" if name.startswith("ankle") else ""))
                 v = [v.get(a, AUTO if (name, a) in (("hips_rot", "tilt"), ("chest_rot", "tilt")) else 0) for a in parts]
             if name.startswith("fingers"):
                 if v not in HANDS if isinstance(v, str) else not isinstance(v, (int, float)) or not 0 <= v <= 1:
@@ -121,7 +124,7 @@ def read_clip(path):
                     fail(f"frame {f}: '{v}' is not a value for {name}. A palm takes [forward, right, up] or one of: {', '.join(PALM)}")
                 v = np.array(PALM[v]) * (1, 1 if name[-1] == "l" else -1, 1)
             v = [float(x) for x in np.atleast_1d(v)]
-            want = len(DEFAULTS[name] or [0, 0, 0])
+            want = len(parts or DEFAULTS[name] or [0, 0, 0])
             if len(v) != want:
                 fail(f"frame {f}: {name} needs {want} number(s), got {len(v)}")
             if name.startswith(("elbow", "palm", "blade")) and not any(v):
@@ -196,7 +199,8 @@ def curve(keys, length, loop, stepped=False, carry=0):
 
 # ---------- what a body does without being told ----------
 CARRY = .25                                               # how far the body runs on past its keys, see curve()
-STEP = (0, 8, 20, 50, 100), (0, 6, 5, -4, -16)            # foot off the ground (cm) -> how far its hip drops (degrees): a stepping leg hangs, a kick pulls its hip up
+STEP = (0, 8, 20, 50, 100), (0, 6, 5, -4, -16)            # foot off the ground (cm) -> how far its hip drops (degrees): a stepping leg hangs
+KICK = (0, 20, 50, 100, 160), (0, -18, -30, -40, -57)     # and with a kicking leg its hip goes up
 LAG = {"chest": 1, "head": 1.5, "hand": 1.5, "palm": 1.5, "wrist": 1.5, "elbow": 1.5, "blade": 1.5, "fingers": 2}     # frames behind the feet and hips in a loop
 TIP_OVER = {"calm": (.3, 12), "ready": (.65, 22)}         # how far the chest tilts for every cm between the hands, and at most (degrees)
 
@@ -330,6 +334,24 @@ def about(axis, deg):
     (x, y, z), a = axis, np.radians(deg)[:, None, None]
     k = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
     return np.eye(3) + np.sin(a) * k + (1 - np.cos(a)) * (k @ k)
+
+
+def kicking(hip, toe, pelvis, bend, side, k, sole):
+    """A leg in the air: the foot goes with the shin, and the knee points where the hips face. Returns the turn of the foot, and the way to the knee."""
+    foot = rot(np.c_[bend, -k * side, 0 * bend])
+    tail = foot @ sole - .43 * UP                     # knee to ball of the foot, one piece
+    way, down, front = unit(toe - hip), pelvis @ -UP, pelvis @ FWD
+    axis = np.cross(down, way)
+    front = front + np.cross(axis, front) + np.cross(axis, np.cross(axis, front)) / np.maximum(1 + (down * way).sum(-1, keepdims=True), 1e-6)
+    pole = .91 * front - .42 * k * np.cross(way, front)      # carried along with the leg, and turned in by 25 degrees, as in captured kicks
+    shin = limb(hip, toe, pole, .44, norm(tail), -UP, FWD)[1] @ rot(np.c_[np.degrees(np.arctan2(tail[:, 2], -tail[:, 1])), 0 * bend, 0 * bend])
+    return shin @ foot, pole
+
+
+def mix(a, b, w):
+    """From turn a (w = 0) to turn b (w = 1)."""
+    m = a + w[:, None, None] * (b - a)
+    return basis(unit(m @ FWD), m @ UP) @ basis(FWD, UP).T
 
 
 def shoulder(k, to, smooth):
@@ -484,16 +506,21 @@ def solve(clip, chans, stepped=False):
         then = rot(np.stack([np.interp(frames, now, a) for a in posed.T], 1))
         return turned(then.transpose(0, 2, 1), gl(np.array(v, float)))
 
-    def point(c, via, seen=lambda v, frames: gl(np.array(v, float))):
-        """A direction over time, and how much it counts (0 to 1): elbows and palms are automatic before their first key and after a null."""
+    def known(c):
+        """A control that can be automatic: its keys with every null filled in, and how much it counts (0 to 1). It is automatic before its first key and after a null."""
         keys = chans.get(c, {})
         named = [f for f in sorted(keys) if keys[f][0]]
-        if not named:
-            return np.zeros((n + 1, 3)), np.zeros((n + 1, 1))
-        last = seen([keys[max([g for g in named if g <= f], default=named[0])][0] for f in keys], list(keys))
-        counts = ({} if loop else {0: ([0], "smooth")}) | {f: ([float(bool(v))], ease) for f, (v, ease) in keys.items()}
+        counts = ({} if loop and named else {0: ([0], "smooth")}) | {f: ([float(bool(v))], ease) for f, (v, ease) in keys.items()}
+        return {f: (keys[max([g for g in named if g <= f], default=named[0])][0], keys[f][1]) for f in keys if named}, curve(counts, n, loop, stepped)
+
+    def point(c, via, seen=lambda v, frames: gl(np.array(v, float))):
+        """A direction over time, and how much it counts."""
+        keys, counts = known(c)
+        if not keys:
+            return np.zeros((n + 1, 3)), counts
+        last = seen([v for v, _ in keys.values()], list(keys))
         way = smooth(aim({f: (v, keys[f][1]) for f, v in zip(keys, last)}, n, loop, stepped, via), 1.2, [round(f) for f in keys])
-        return unit(trail(c, way)), trail(c, curve(counts, n, loop, stepped))
+        return unit(trail(c, way)), trail(c, counts)
 
     W, P = {}, {}                                     # world rotations and positions, per bone
     off = lambda child: REST[NAMES.index(child)] - REST[PARENT[NAMES.index(child)]]
@@ -505,11 +532,22 @@ def solve(clip, chans, stepped=False):
     chest_a, chest_own = lean("chest_rot") if "chest_rot" in chans else (hips_a.copy(), hips_own)
     # Shoulders and hips are never level for long. The shoulder of the higher hand goes up, and so does the one that turns back
     twist, rough = chest_a[:, 2] - hips_a[:, 2], {s: sample(f"hand_{s}") for s in "lr"}
-    drop = np.subtract(*(np.interp(sample(f"foot_{s}")[:, 2], *STEP) for s in "rl"))
+    toes = {s: sample(f"foot_{s}") for s in "lr"}
+    ankles = {s: known(f"ankle_{s}") for s in "lr"}   # a foot with an ankle key is free as soon as it is off the ground
+    free = {s: ankles[s][1][:, 0] * np.clip((toes[s][:, 2] - 2) / 12, 0, 1) for s in "lr"}
+    ahead, aside = np.radians(hips_a[:, 2] + [[0], [90]])
+
+    def drop(s):
+        """How far the hip drops over a foot that is off the ground. A free leg pulls it up, half as much in front of the body as out to the side."""
+        way = toes[s][:, :2] - hips[:, :2]
+        front, side = ((way * np.stack([np.cos(a), np.sin(a)], 1)).sum(1) for a in (ahead, aside))
+        kick = np.interp(toes[s][:, 2], *KICK) * (1 - .5 * np.clip((front / (np.abs(side) + 20) - .3) / .8, 0, 1))
+        return np.interp(toes[s][:, 2], *STEP) * (1 - free[s]) + kick * free[s]
     high = 0 if weapon.get("offhand") else rough["r"][:, 2] - rough["l"][:, 2]
     much, most = TIP_OVER.get(alive, (0, 1))
-    for a, own, auto in ((hips_a, hips_own, (drop - .07 * twist) * (much > 0)), (chest_a, chest_own, most * np.tanh(-much * (high + .45 * twist) / most))):
-        a[:, 1] += (1 - own) * smooth(auto[:, None], 2)[:, 0]
+    for a, own, auto in ((hips_a, hips_own, lambda: (drop("r") - drop("l") - .07 * twist) * (much > 0)),
+                         (chest_a, chest_own, lambda: most * np.tanh(-much * (high + .45 * twist) / most) + .28 * np.maximum(free["l"], free["r"]) * hips_a[:, 1] * (much > 0))):
+        a[:, 1] += (1 - own) * smooth(auto()[:, None], 2)[:, 0]
     posed, extra = chest_a.copy(), dict.fromkeys(("hand_l", "hand_r"), 0)
     if not exact:
         busy = sum(norm(np.gradient(v, axis=0)) * fps / fast for v, fast in ((hips, 70), (rough["l"], 140), (rough["r"], 140), (chest_a, 180)))
@@ -529,23 +567,27 @@ def solve(clip, chans, stepped=False):
     for s in (main, "l" if main == "r" else "r"):
         out = LEFT if s == "l" else -LEFT
         # legs: the control is the ball of the foot, so lifting the heel pivots on planted toes
-        foot_a, hip, foot, ball = sample(f"foot_{s}_rot"), f"thigh_{s}", f"foot_{s}", f"ball_{s}"
+        k, foot_a, hip, foot, ball = (1 if s == "l" else -1), sample(f"foot_{s}_rot"), f"thigh_{s}", f"foot_{s}", f"ball_{s}"
         place(hip)
-        toe = gl(sample(foot) + [0, 0, 2]) / 100
+        toe = gl(toes[s] + [0, 0, 2]) / 100
         lift = np.arange(0, 61, 5.)                   # the heel comes up by itself when the leg gets too short
         gap = np.stack([norm(toe - rot(foot_a + [a, 0, 0]) @ off(ball) - P[hip]) for a in lift]) - .855
         i = np.where((gap <= 0).any(0), (gap <= 0).argmax(0), 0)
         part = np.where(i > 0, gap[i - 1, now] / np.maximum(gap[i - 1, now] - gap[i, now], 1e-9), 0)
         foot_a[:, 0] += np.maximum(smooth((lift[np.maximum(i - 1, 0)] + 5 * part)[:, None], 1)[:, 0], 0)
         W[foot] = rot(foot_a)
-        want = toe - W[foot] @ off(ball)
-        toes = rot(foot_a * [0, 0, 1]) @ FWD + W["pelvis"] @ FWD * .5
-        W[hip], W[f"calf_{s}"], P[f"calf_{s}"], P[foot], short[foot] = limb(P[hip], want, toes, .44, .43, -UP, FWD)
-        place(ball)
+        way = rot(foot_a * [0, 0, 1]) @ FWD + W["pelvis"] @ FWD * .5
         flat = (foot_a[:, :1] < 0).astype(float)      # toes stay flat when the heel lifts
         W[ball] = rot(foot_a * np.c_[flat, flat, np.ones(n + 1)])
+        if free[s].any():
+            held, knee = kicking(P[hip], toe, W["pelvis"], *curve(ankles[s][0], n, loop, stepped, carry).T, k, off(ball))
+            W[foot], W[ball] = mix(W[foot], held, free[s]), mix(W[ball], held, free[s])
+            way = unit(way) * (1 - free[s])[:, None] + knee * free[s][:, None]
+        want = toe - W[foot] @ off(ball)
+        W[hip], W[f"calf_{s}"], P[f"calf_{s}"], P[foot], short[foot] = limb(P[hip], want, way, .44, .43, -UP, FWD)
+        place(ball)
         # arms, worked out in chest axes: hand first, then shoulder, elbow, forearm and wrist
-        k, hand, spine, blade, edge = (1 if s == "l" else -1), f"hand_{s}", W["spine_03"], None, None
+        hand, spine, blade, edge = f"hand_{s}", W["spine_03"], None, None
         loose_hand = gl(extra[hand] + np.zeros((n + 1, 3))) / 100
         local = lambda v: turned(spine.transpose(0, 2, 1), v)
         W[f"clavicle_{s}"] = spine
@@ -642,13 +684,14 @@ def solve(clip, chans, stepped=False):
                 fail(f"weapon.offhand needs blade_{main} keys")
     loose = .01 if weapon.get("offhand") or world else .03      # a hand a little too far just gives a straight arm
     for b, gap in short.items():
-        if gap.max() > (loose if b.startswith("hand") else .01):
+        if gap.max() > (loose if b.startswith("hand") else .03 if free[b[-1]].any() else .01):
             f = int(gap.argmax())
             notes.append(f"OUT OF REACH  {b}: target is {gap.max() * 100:.0f} cm too far at frame {f} "
                          f"(short on {int((gap > .01).sum())} frames). Move the hips/chest closer or pull the target in.")
-    twist = np.abs(chest_a - hips_a)[:, 2]
-    if twist.max() > 70:
-        notes.append(f"OVER-TWIST  chest is turned {twist.max():.0f} deg from the hips at frame {int(twist.argmax())} (people stop near 60).")
+    twist, most = np.abs(chest_a - hips_a)[:, 2], 70 + 30 * np.maximum(free["l"], free["r"])      # the hips of a kick go a long way round on one leg
+    if (twist > most).any():
+        f = int((twist - most).argmax())
+        notes.append(f"OVER-TWIST  chest is turned {twist[f]:.0f} deg from the hips at frame {f} (people stop near {most[f] - 10:.0f}).")
     return np.stack([W[b] for b in NAMES], 1), np.stack([P[b] for b in NAMES], 1), notes
 
 
@@ -925,19 +968,33 @@ def halfway(gap):
     return f + (gap[f] - gap.max() / 2) / max(gap[f] - gap[min(f + 1, len(gap) - 1)], 1e-9)
 
 
+def room(a, b, c, bend):
+    """How many cm further the end of a limb (joints a, b, c) could go before only this much bend is left in its middle joint (degrees)."""
+    upper, lower = norm(b - a), norm(c - b)
+    return max(0, 100 * (np.sqrt(upper ** 2 + lower ** 2 + 2 * upper * lower * np.cos(np.radians(bend))) - norm(c - a)))
+
+
 # What 19 motion-captured hits with the hand have in common, as the weakest of them did it. A hit outside these looks soft.
 # Top speed of the hand against the hips and of the shoulder behind it (m/s), how far from straight the arm still is at its longest (degrees),
 # and how early the hips may be (ms). A weapon does some of the work itself, and two hands on it keep the arms bent and the hips further ahead.
 HIT_LIMITS = {False: (13, 5.5, 50, 75), True: (11, 5.5, 70, 130)}
 
+# The same for 32 motion-captured kicks: top speed of the foot against the hips and of the hip joint behind it (m/s), how far the knee folds first
+# and how far from straight it still is at its longest (degrees).
+KICK_LIMITS = 12, 3.5, 45, 25
+
 # A wrist counts as broken past these: to the palm, to the back, to the thumb, to the little finger (degrees). Real strikes stay well inside.
 WRIST_LIMITS = 75, 70, 38, 45
 
+# And an ankle: toes pointed, toes pulled up, sole turned in or out. In 53 captured strikes and kicks only one clip goes further.
+ANKLE_LIMITS = 85, 62, 66
 
-def joints(X, D, rest, B, fps):
+
+def joints(X, D, rest, B, fps, held=()):
     """What positions cannot show: how far wrists bend, how forearms turn, whether shoulders help, whether elbows flip.
 
     X: where each joint is. D: how far it is turned from the rest pose, in world axes. rest: where it rests. B: name -> joint.
+    held: frames on which a kick lands, since captured side kicks hold their longest pose with the whole body.
     The limits are set so that 20 motion-captured strikes pass. Returns facts, problems and each hand's axes for the pictures."""
     R, bad, hands = [], [], {}
     back = lambda m: np.swapaxes(m, -1, -2)
@@ -987,6 +1044,24 @@ def joints(X, D, rest, B, fps):
         wing = [(a, z) for a, z in spans((X[:, l, 1] - X[:, u, 1] > -.08) & (X[:, l, 1] - X[:, h, 1] > .08) & (norm(X[:, h] - X[:, u]) < .34)) if z - a >= .25 * fps]
         if wing:
             bad.append(f"ELBOW STICKS OUT  elbow_{s} is up at shoulder height with its hand hanging under it ({', '.join(f'f{a}-f{z}' for a, z in wing)}): put the hand 40 cm or more from its own shoulder, or turn the palm so that the elbow can drop")
+    for s in "lr":
+        if {f"calf_{s}", f"foot_{s}"} <= set(B):
+            leg = [X[:, B[f"{b}_{s}"]] for b in ("thigh", "calf", "foot")]
+            knee = np.degrees(np.arccos(np.clip((unit(leg[1] - leg[0]) * unit(leg[2] - leg[1])).sum(-1), -1, 1)))
+            ankle = back(D[:, B[f"calf_{s}"]]) @ D[:, B[f"foot_{s}"]]
+            toes, sole = ankle @ fwd, across(ankle @ UP, ankle @ fwd)
+            bend = np.degrees(np.arccos(np.clip(toes @ fwd, -1, 1))) * np.where(toes[:, 1] > 0, -1, 1)
+            roll = np.degrees(np.arccos(np.clip((sole * across(np.tile(UP, (len(D), 1)), toes)).sum(-1), -1, 1)))
+            R.append(f"ankle_{s}: toes pulled up {max(0, -bend.min()):.0f} deg, pointed {max(0, bend.max()):.0f}")
+            pointed, pulled, rolled = ANKLE_LIMITS
+            over = np.maximum.reduce([bend - pointed, -bend - pulled, roll - rolled])
+            if (knee > 158).sum() > 1:
+                f = int(knee.argmax())
+                bad.append(f"KNEE FOLDS TOO FAR  knee_{s} is bent {knee[f]:.0f} deg at f{f} (people stop near 150): put foot_{s} about {room(*(p[f] for p in leg), 145):.0f} cm further from its hip")
+            elif (over > 0).sum() > 1:
+                f = int(over.argmax())
+                bad.append(f"BROKEN ANKLE  foot_{s} is bent {max(abs(bend[f]), roll[f]):.0f} deg on its shin at f{f}, further than an ankle goes, for {int((over > 0).sum())} frames: "
+                           f"give it ankle_{s} (\"point\", \"flex\" or \"loose\") while it is in the air, or turn it with the leg (foot_{s}_rot)")
     # Do the parts all stop on the same frame, like a robot? People finish hips first and hands last.
     parts = [B[b] for b in ["chest", "head"] + [f"{b}_{s}" for b in ("upperarm", "lowerarm", "hand", "thigh", "calf") for s in "lr"] if b in B]
     skip = max(1, round(fps / 30))                    # at 60 fps every key looks like a stop, so judge what 30 fps would show
@@ -996,9 +1071,44 @@ def joints(X, D, rest, B, fps):
         busy = np.maximum(V[max(0, f - near):f].max(0), V[f + 1:f + near + 1].max(0))
         stop[f] = (top > 15) & (V[f] <= V[f - 1]) & (V[f] <= V[f + 1]) & (V[f] < .2 * top) & (busy > .3 * top)
     crowd = stop.sum(1) >= .5 * max((top > 15).sum(), 1)
+    for f in held:
+        crowd[round(f / skip):round((f + .17 * fps) / skip) + 1] = False
     if stop.sum() >= 6 and stop[crowd].sum() > .6 * stop.sum():
         bad.append(f"ROBOT STOPS  most of the body stops on the same frames ({', '.join(f'f{int(f) * skip}' for f in np.flatnonzero(crowd))}): start the hips 2 frames before the chest, the head and free hand 1-3 after it, and keep the hips sinking or drifting sideways while they turn round")
     return R, bad, hands
+
+
+def kicked(X, heading, rest, B, fps, foot, end):
+    """What stands behind a kick: the knee folds and opens, the hip drives it, the standing foot turns and the body stays over it.
+
+    heading: which way a bone faces, one value per frame. end: the frame the kick lands on.
+    Returns the facts, what makes it soft, what the rest of the body leaves out, and how far the hips are from the standing foot (cm, 0 in the air)."""
+    s, o = foot[-1], "rl"[foot[-1] == "r"]
+    speed = lambda p: norm(np.diff(p, axis=0)) * fps
+    hips, hip, knee, ankle = (X[:, B[b]] for b in ("pelvis", f"thigh_{s}", f"calf_{s}", foot))
+    w, near = slice(max(0, end - round(.5 * fps)), end + 1), slice(max(0, end - round(.1 * fps)), end + round(.17 * fps) + 1)
+    bend = np.degrees(np.arccos(np.clip((unit(knee - hip) * unit(ankle - knee)).sum(-1), -1, 1)))
+    top, behind, fold, bent = speed((ankle - hips)[w]).max(), speed(hip[w]).max(), bend[w].max(), bend[near].min()
+    far = near.start + int(bend[near].argmin())
+    turn, pivot = np.ptp(heading("pelvis")[w]), np.ptp(heading(f"foot_{o}")[w])
+    stand = B.get(f"ball_{o}", B[f"foot_{o}"])
+    over = norm((hips - X[:, stand])[end] * [1, 0, 1]) * 100 if X[end, stand, 1] - rest[stand, 1] < .06 else 0
+    fact = (f"{foot} {top:.0f} m/s (captured kicks: 15-36), the hip behind it {behind:.0f} (4-9), knee folds {fold:.0f} deg (60-156) and opens to {bent:.0f} from straight (0-19), "
+            f"hips turn {turn:.0f} (35-150), standing foot turns {pivot:.0f} (20-165)" + (f", hips {over:.0f} cm from it (15-43)" if over else ""))
+    fast, push, folds, straight = KICK_LIMITS
+    soft = [text for wrong, text in (
+        (top < fast, f"the foot reaches only {top:.0f} m/s (aim for 15-20 on a push or a side kick, 25 or more on a round or a snapping one: 2 frames from the folded knee to the hit)"),
+        (behind < push, f"the hip behind it only {behind:.1f} m/s (aim for 5 or more: turn the hips in or push them forward on those same frames)"),
+        (fold < folds, f"the knee folds only {fold:.0f} deg first (aim for 100 or more: bring the foot up close to the body, then out)"),
+        (bent > straight, f"the leg stays bent {bent:.0f} deg (aim for 5-15: put the foot about {room(hip[far], knee[far], ankle[far], 10):.0f} cm further out at f{far})")) if wrong]
+    trunk = unit(X[w, B["head"]] - hips[w])
+    weak = [text.format(value) for value, least, text in (
+        (turn, 20, "hips turn only {:.0f} deg (aim for 35-80 on a front kick, 100 or more on a round or a side kick)"),
+        (pivot, 12, f"the standing foot_{o} turns only {{:.0f}} deg (aim for 20-50 on a front kick, 100 or more on a round or a side kick)"),
+        (norm(np.ptp(hips[w], axis=0)) * 100, 35, "hips travel only {:.0f} cm (aim for 60 or more)"),
+        (np.degrees(np.arccos(np.clip(trunk @ trunk[-1], -1, 1))).max(), 18, "the trunk swings only {:.0f} deg (aim for 45-75: forward in the load, away from the target at the hit)"),
+        (max(norm(np.ptp((X[:, B[f"hand_{q}"]] - hips)[w], axis=0)) * 100 for q in "lr"), 30, "the hands move only {:.0f} cm (aim for 80-110: the arm on the kicking side swings down and back)")) if value < least]
+    return fact, soft, weak, over
 
 
 def measure(path, loop=False, fps=None, events=None, weapon=None):
@@ -1024,14 +1134,13 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
     hips = X[:, B["pelvis"]]
     travel = hips[-1] - hips[0]
     fwd = unit(np.cross(rest[B["thigh_l"], :3, 3] - rest[B["thigh_r"], :3, 3], UP))
+    square = lambda m: np.swapaxes(unit(np.swapaxes(m, -1, -2)), -1, -2)     # rotation without scale
+    D = square(M[..., :3, :3]) @ np.swapaxes(square(rest[:, :3, :3]), -1, -2)                 # how far every joint is turned from the rest pose
+    heading = lambda b: np.degrees(np.unwrap(np.arctan2(D[:, B[b]] @ fwd @ np.cross(fwd, UP), D[:, B[b]] @ fwd @ fwd)))      # seen from above, + = to the right
     R.append(f"hips travel {travel @ fwd * 100:.0f} cm forward, {travel @ np.cross(fwd, UP) * 100:.0f} cm right; "
              f"height {hips[:, 1].min() * 100:.0f} to {hips[:, 1].max() * 100:.0f} cm")
     slope = lambda a: np.ptp(np.degrees(np.arcsin(np.clip(unit(X[:, B[f"{a}_r"]] - X[:, B[f"{a}_l"]])[:, 1], -1, 1))))
     seesaw = slope("upperarm") if {"upperarm_l", "upperarm_r"} <= set(B) else None
-    if "root" in B:
-        gap = flat(hips - X[:, B["root"]]) * 100
-        if gap.max() > 40:
-            bad.append(f"ROOT LEFT BEHIND  hips are {gap.max():.0f} cm from the root bone at f{int(gap.argmax())}: the capsule will not follow. Key the root, or accept an in-place clip.")
     treadmill = []
     for s in "lr":
         b = B.get(f"ball_{s}", B[f"foot_{s}"])
@@ -1049,23 +1158,32 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
                     treadmill.append(v)
                 else:
                     bad.append(f"FOOT SLIDE  foot_{s} slips {slide.max():.0f} cm while planted, f{a}-f{z}")
+        # a planted foot holds the leg: how far do the hips turn away from it, to its outside (+) or across it (-)?
+        away = ((heading("pelvis") - heading(f"foot_{s}") + 180) % 360 - 180) * (1 if s == "r" else -1)
+        held = np.array([f for a, z in down if z > a for f in range(a, z + 1)], int)
+        tight = np.where(away > 0, away + 25, -away)[held]
+        if len(held) and tight.max() > 105:
+            f = held[tight.argmax()]
+            bad.append(f"KNEE TWIST  the hips are turned {abs(away[f]):.0f} deg away from the planted foot_{s} at f{f}, more than a leg can take: let the foot turn on its ball with them (turn in foot_{s}_rot), or lift it")
     if treadmill:
         R.append(f"in-place cycle: planted feet imply a ground speed of {np.mean(treadmill):.0f} cm/s (range {min(treadmill):.0f}-{max(treadmill):.0f}). Move the capsule at that speed or the feet will slide.")
     elif loop and flat(travel) > .1:
         R.append(f"cycle speed {flat(travel) * 100 / (n / fps):.0f} cm/s")
     # who strikes, and with what behind it: hips, then chest, then hand. In a combo, once for every hit
-    square = lambda m: np.swapaxes(unit(np.swapaxes(m, -1, -2)), -1, -2)     # rotation without scale
     pair = lambda a, b: (sp(X[:, B[a]]) + sp(X[:, B[b]])) / 2
-    swing = {b: sp(X[:, B[b]] - hips) for b in ("hand_l", "hand_r", "foot_l", "foot_r")}      # measured against the hips, so a lunge is not mistaken for a punch
+    spot = {**{b: B[b] for b in ("hand_l", "hand_r", "foot_l", "foot_r")}, **{f"knee_{s}": B[f"calf_{s}"] for s in "lr" if f"calf_{s}" in B}}
+    swing = {b: sp(X[:, j] - hips) for b, j in spot.items()}      # measured against the hips, so a lunge is not mistaken for a punch
     aims, landed, lines = [] if loop else windows(events), [], []
     for i, (title, a, z) in enumerate(aims or [("", 0, n)]):
         lo, hi = min(aims[i - 1][2] + 1, a) if i else 0, max((z + aims[i + 1][1]) // 2, z) if i + 1 < len(aims) else n
         part, named = slice(lo, hi + 1), f"{title}: " if len(aims) > 1 else ""
         fastest = lambda v: lo + int(v[part].argmax())
         hand, foot = (max((f"{b}_l", f"{b}_r"), key=lambda b: swing[b][part].max()) for b in ("hand", "foot"))
-        kick = (aims or swing[foot].max() > 1200) and swing[foot][part].max() > swing[hand][part].max() and (X[part, B[foot], 1] - rest[B[foot], 1, 3]).max() > .45
-        limb = foot if kick else hand
-        punch = not loop and not kick and (aims or swing[hand].max() > 600)      # slower than that is a gesture, not a strike
+        kick = (aims or swing[foot].max() > 1200) and swing[foot][part].max() > swing[hand][part].max() and (X[part, B[foot], 1] - rest[B[foot], 1, 3]).max() > .3
+        knee = "knee" in title and "knee_l" in spot and "knee_r" in spot        # hit_knee_start: only the name can tell a knee strike from a step
+        kick = kick and not knee and f"calf_{foot[-1]}" in B
+        limb = max(("knee_l", "knee_r"), key=lambda b: X[part, spot[b], 1].max()) if knee else foot if kick else hand
+        punch = not loop and not kick and not knee and (aims or swing[hand].max() > 600)      # slower than that is a gesture, not a strike
         seq = {"hips": pair("thigh_l", "thigh_r")}
         if {"upperarm_l", "upperarm_r"} <= set(B):
             seq["chest"] = pair("upperarm_l", "upperarm_r")
@@ -1074,7 +1192,7 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
         v, hit = seq[limb], fastest(seq[limb])
         top = v[hit]
         quick = not loop and top > 300
-        landed.append((limb, hit, quick, punch or kick, punch))
+        landed.append((limb, hit, quick, punch or kick or knee, punch))
         if quick:
             if not named:
                 lines.append(f"fastest {limb[:4]} moment: {ms(hit)}, the likely contact point")
@@ -1087,9 +1205,20 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
             facing = square(M[w, B["pelvis"], :3, :3])
             turn = degrees_of(np.swapaxes(facing, -1, -2) @ facing[-1])
             drive = turn if turn.max() > 20 else went(hips)
-            lead = (halfway(went(X[:, B[limb]] - hips)) - halfway(drive)) * 1000 / fps if drive.max() > 10 else None
+            lead = (halfway(went(X[:, spot[limb]] - hips)) - halfway(drive)) * 1000 / fps if drive.max() > 10 else None
             after = slice(end, end + round(.25 * fps) + 1)
-            if lead is None and norm(hips[after] - hips[end]).max() > .1:
+            if kick:                                  # its knee comes up first and its hips push at the end, so who leads says nothing here
+                fact, soft, weak, over = kicked(X, heading, rest[:, :3, 3], B, fps, foot, end)
+                lines.append((named or ("the hit: " if aims else "if this is a kick: ")) + fact)
+                if aims and soft:
+                    bad.append(f"SOFT HIT  {title if named else 'this'} lands weaker than a motion-captured kick: " + "; ".join(soft))
+                if len(weak) > 1:
+                    bad.append(f"LEG ONLY  {named}the body is not behind this kick: " + "; ".join(weak))
+                if over > 50:
+                    bad.append(f"OFF BALANCE  {named}the hips are {over:.0f} cm from the standing foot at the hit (captured kicks: 15-43): bring them over it, or place that foot further under them")
+            elif knee:
+                lines.append((named or "the hit: ") + f"{limb} {top / 100:.0f} m/s against the hips and {X[lo:hi + 1, spot[limb], 1].max() * 100:.0f} cm up, the hip behind it {sp(X[:, B[f'thigh_{limb[-1]}']])[w].max() / 100:.0f} m/s")
+            elif lead is None and norm(hips[after] - hips[end]).max() > .1:
                 bad.append(f"ARM LEADS THE BODY  {named}the hips only get going after the {limb[:4]} has landed: power should travel hips -> chest -> hand")
             elif lead is not None and lead < -15:
                 bad.append(f"ARM LEADS THE BODY  {named}the {limb[:4]} gets there {-lead:.0f} ms before the hips: power should travel hips -> chest -> hand")
@@ -1098,7 +1227,9 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
             if punch and {f"upperarm_{hand[-1]}", f"lowerarm_{hand[-1]}"} <= set(B):
                 upper, fore = (unit(X[:, B[f"{b}_{hand[-1]}"]] - X[:, B[f"{a}_{hand[-1]}"]]) for a, b in (("upperarm", "lowerarm"), ("lowerarm", "hand")))
                 near = slice(max(0, end - round(.1 * fps)), end + round(.17 * fps) + 1)
-                bent = np.degrees(np.arccos(np.clip((upper * fore).sum(-1), -1, 1)))[near].min()
+                bend = np.degrees(np.arccos(np.clip((upper * fore).sum(-1), -1, 1)))
+                far = near.start + int(bend[near].argmin())
+                bent = bend[far]
                 behind = sp(X[:, B[f"upperarm_{hand[-1]}"]])[w].max() / 100
                 lines.append((named or ("the hit: " if aims else "if this is a strike: ")) + f"{hand} {top / 100:.0f} m/s, the shoulder behind it {behind:.0f} m/s, elbow {bent:.0f} deg from straight"
                              + (f", hips {lead:.0f} ms ahead of the hand" if lead is not None else "") + " (captured strikes: 14-34 m/s, 6-15 m/s, 8-43 deg, 10-60 ms)")
@@ -1106,7 +1237,7 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
                 soft = [text for wrong, text in (
                     (top / 100 < fast, f"the hand reaches only {top / 100:.0f} m/s (aim for {fast + 5} or more: load it further back, and take about 100 ms from there to the hit)"),
                     (behind < push, f"the shoulder behind it only {behind:.1f} m/s (aim for 8 or more: turn the chest and step in on those same frames)"),
-                    (bent > straight, f"the arm stays bent {bent:.0f} deg (aim for 10-20 on a straight punch, 20-45 on a hook or a cut: put the hand further out)"),
+                    (bent > straight, f"the arm stays bent {bent:.0f} deg (aim for 10-20 on a straight punch, 20-45 on a hook or a cut: put the hand about {room(*(X[far, B[f'{b}_{hand[-1]}']] for b in ('upperarm', 'lowerarm', 'hand')), 30):.0f} cm further out at f{far})"),
                     (lead is not None and lead > early and turn.max() < 120, f"the hips are {lead or 0:.0f} ms ahead, so the arm hits alone (aim for 20-50: keep them driving until the hit)")) if wrong]
                 if aims and soft:
                     bad.append(f"SOFT HIT  {title if named else 'this'} lands weaker than a motion-captured strike: " + "; ".join(soft))
@@ -1122,17 +1253,25 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
                 (norm((X[hit, B["foot_l"]] - X[hit, B["foot_r"]]) * [1, 0, 1]) * 100, 35, "feet are only {:.0f} cm apart (aim for 70, or 90-110 after a step)")) if value < least for text in [text.format(value)]]
             if len(weak) > 1:
                 bad.append(f"ARM ONLY  {named}the body is not behind this strike: " + "; ".join(weak))
+    if "root" in B:
+        gap, far = flat(hips - X[:, B["root"]]) * 100, 75 if any(hits and not limb.startswith("hand") for limb, _, _, hits, _ in landed) else 40      # captured kicks throw the hips up to 69 cm ahead
+        if gap.max() > far:
+            bad.append(f"ROOT LEFT BEHIND  hips are {gap.max():.0f} cm from the root bone at f{int(gap.argmax())}: the capsule will not follow. Key the root, or accept an in-place clip.")
     R.append((f"shoulder line tips {seesaw:.0f} deg up and down, " if seesaw is not None else "") + f"hip line {slope('thigh'):.0f}" + (" (captured strikes: 16-54 and 6-39)" if any(q[3] for q in landed) else ""))
     R += lines
     if seesaw is not None and seesaw < 6 and any(q[4] for q in landed):
         bad.append(f"LEVEL SHOULDERS  the shoulder line tips only {seesaw:.0f} deg, so the body turns like a turret (captured strikes: 16 or more): let one shoulder drop in the load and the other in the hit, or leave tilt out of chest_rot and it is worked out for you")
-    facts, faults, hands = joints(X, square(M[..., :3, :3]) @ np.swapaxes(square(rest[:, :3, :3]), -1, -2), rest[:, :3, 3], B, fps)
+    facts, faults, hands = joints(X, D, rest[:, :3, 3], B, fps, [hit for limb, hit, _, hits, _ in landed if hits and limb.startswith("foot")])
     R, bad = R + facts, bad + faults
     body = np.stack([sp(X[:, j]) for j in key]).max(0)[:-1]
     still = [(a, z) for a, z in spans(body < 8) if z - a >= 3]
     if still:
         R.append("nearly still: " + ", ".join(f"f{a}-f{z + 1}" + (" (dead frozen, add a moving hold)" if body[a:z + 1].max() < .5 else "") for a, z in still))
     jolts = np.stack([norm(np.diff(X[:, j], 2, axis=0)) for j in key]) * 100
+    for limb, _, _, hits, _ in landed:                # a kicking leg whips up and back: captured ones jerk up to 40 cm between two frames
+        if hits and not limb.startswith("hand"):
+            up = X[1:-1, B[f"foot_{limb[-1]}"], 1] > rest[B[f"foot_{limb[-1]}"], 1, 3] + .05
+            jolts[np.ix_([label[j].endswith(f"_{limb[-1]}") and label[j].startswith(("thigh", "calf", "foot", "ball")) for j in key], up)] *= .3
     jolt = jolts.max(0)
     pops = [f for f in np.flatnonzero((jolt > 12) & (jolt > 6 * np.median(jolt) + 1)) if not any(quick and -4 <= (f + 1 - hit) * 30 / fps <= 6 for _, hit, quick, *_ in landed)]      # a fist snaps back at once
     if pops:
@@ -1179,7 +1318,8 @@ def painter(data):
         tip = X[:, h] + unit(M[:, B.get(f"weapon_{weapon[0]}", h), :3, 2]) * weapon[1] / 100
         pts = np.concatenate([pts, tip])
     pts = np.concatenate([pts, pts * [1, 0, 1]])
-    trail = tip if weapon else max((X[:, B[f"hand_{s}"]] for s in "rl"), key=lambda p: norm(np.diff(p - X[:, B["pelvis"]], axis=0)).max())
+    ends = ["hand_r", "hand_l"] + [f"foot_{s}" for s in "rl" if np.ptp(X[:, B[f"foot_{s}"], 1]) > .3]       # a foot only when it kicks
+    trail = tip if weapon else max((X[:, B[b]] for b in ends), key=lambda p: norm(np.diff(p - X[:, B["pelvis"]], axis=0)).max())
 
     def camera(az, el):
         """right, up, and towards the viewer"""
@@ -1468,12 +1608,6 @@ def hit_tests(run, tmp):
         found = order(hips, (6, 10) if told else (7, 10)) & {"ARM LEADS THE BODY", "EVERYTHING AT ONCE"}
         assert found == told, (hips, found)
 
-    # a kick is measured by its foot
-    kick = [{"frame": f, "ease": e, "pose": {"foot_r": p, "foot_r_rot": {"lean": a}, "hips": h}} for f, e, p, a, h in (
-        (0, "smooth", [-24, 16, 0], 10, [0, 0, 86]), (5, "accelerate", [10, 16, 50], 20, [10, -4, 90]), (8, "settle", [92, 4, 104], -60, [22, -8, 91]), (13, "smooth", [20, 14, 50], 10, [14, -4, 90]), (22, "smooth", [-24, 16, 0], 10, [0, 0, 86]))]
-    R, bad, _, _ = run("kick", keys=[{"frame": 0, "pose": {"foot_l": [30, -10, 0]}}] + kick, weapon={}, events={"hit_start": 7, "hit_end": 9}, length=22)
-    assert any(r.startswith("fastest foot moment") for r in R) and not {"SOFT HIT", "ARM ONLY", "HIT WINDOW MISSES THE SWING"} & names(bad), (R, bad)
-
     # a combo is measured hit by hit, and only the one that is weak is called weak
     combo = json.loads((Path(__file__).resolve().parents[1] / "references" / "examples" / "combo.json").read_text())
     def chain(change=lambda keys: None, **moved):
@@ -1486,6 +1620,81 @@ def hit_tests(run, tmp):
     assert [b[:14] for b in found if b.startswith("SOFT")] == ["SOFT HIT  hit2"], found
     found = chain(hit3_start=25, hit3_end=28)[1]
     assert [b[:35] for b in found if b.startswith("HIT")] == ["HIT WINDOW MISSES THE SWING  hit3: "], found
+
+
+def kick_tests(run, tmp):
+    """Kicks: the leg folds and opens, the ankle does as it is told, and a kick that leaves the rest of the body out is noticed."""
+    folder = Path(__file__).resolve().parents[1] / "references" / "examples"
+    names = lambda bad: {b.split("  ")[0] for b in bad}
+
+    def kick(name, change=lambda keys: None, **more):
+        """An example (all of them are clean, see joint_tests) with something changed. Its poses go by their names."""
+        c = json.loads((folder / f"{name}.json").read_text())
+        change({k.get("name", k["frame"]): k["pose"] for k in c["keys"][:-1]})
+        return run("kick", **{"weapon": {}, "life": "ready"} | {k: c[k] for k in ("keys", "length", "events")} | more)
+
+    # a foot that is only lifted: the leg stays bent, the body stands still and the sole stays flat to the floor
+    lift = [{"frame": f, "ease": e, "pose": {"foot_r": p, "foot_r_rot": {"lean": a}, "hips": h}} for f, e, p, a, h in (
+        (0, "smooth", [-24, 16, 0], 10, [0, 0, 86]), (5, "accelerate", [10, 16, 50], 20, [10, -4, 90]), (8, "settle", [92, 4, 104], -60, [22, -8, 91]), (13, "smooth", [20, 14, 50], 10, [14, -4, 90]), (22, "smooth", [-24, 16, 0], 10, [0, 0, 86]))]
+    R, bad, _, _ = run("kick", keys=[{"frame": 0, "pose": {"foot_l": [30, -10, 0]}}] + lift, weapon={}, events={"hit_start": 7, "hit_end": 9}, length=22)
+    assert any(r.startswith("fastest foot moment") for r in R) and {"SOFT HIT", "LEG ONLY", "BROKEN ANKLE"} <= names(bad), (R, bad)
+
+    # a leg that does not open is soft, and the advice about it is enough to mend it
+    def nearer(cm):
+        def change(pose):
+            for k in ("hit", "drives through"):
+                pose[k]["foot_r"][0] -= cm
+        return change
+    soft = next((b for b in kick("front_kick", nearer(12))[1] if b.startswith("SOFT HIT")), "")
+    assert "cm further out" in soft, soft
+    mended = kick("front_kick", nearer(12 - float(soft.split(" cm further")[0].split()[-1])))
+    assert not mended[1] and not mended[2], mended[1:3]
+
+    # a standing foot that does not turn with the hips, hips far behind it, a foot pulled into its own hip
+    def stuck(pose):
+        for p in pose.values():
+            p.pop("foot_l_rot", 0)
+    assert "KNEE TWIST" in names(kick("roundhouse", stuck)[1])
+    def behind(pose):
+        for k in ("fold", "hit", "drives through"):
+            (x, y, z), foot = pose[k]["hips"], pose[k]["foot_r"]
+            pose[k] |= {"hips": [x - 65, y, z - 21], "foot_r": [foot[0] - 65, *foot[1:]]}
+    assert "OFF BALANCE" in names(kick("side_kick", behind)[1])
+    assert "KNEE FOLDS TOO FAR" in names(kick("side_kick", lambda pose: pose["fold"].update(foot_r=[78, -8, 96]))[1])
+
+    # an ankle key holds the foot to its shin in the air. On the floor, before its first key and after a null foot_r_rot decides
+    def ankle(*keys):
+        pose = {"foot_l": [0, -10, 0], "foot_r": [30, 10, 60], "foot_r_rot": {}}
+        out = kick("front_kick", keys=[{"frame": f, "pose": pose | p} for f, p in keys], length=20, events={}, life="none")[3]
+        _, M, B, *_ = measure(out + ".glb")[2]
+        shin, foot = M[:, B["calf_r"], :3, :3], M[:, B["foot_r"], :3, :3]
+        bend = -np.degrees(np.arcsin((np.swapaxes(shin, -1, -2) @ foot @ FWD)[:, 1]))
+        return bend, np.degrees(np.arccos(np.clip((foot @ UP)[:, 1], -1, 1)))      # to the shin, to the floor
+    for name, (bend, _) in ANKLE.items():
+        assert abs(ankle((0, {"ankle_r": name}))[0][10] - bend) < 1, name
+    bend, floor = ankle((0, {}), (8, {"ankle_r": {"bend": 30}}), (20, {"ankle_r": None}))
+    assert floor[[0, 20]].max() < 1 and abs(bend[8] - 30) < 1, (bend, floor)
+    assert ankle((0, {"ankle_r": "point", "foot_r": [10, 10, 0]}))[1].max() < 1, "an ankle key must not lift a foot off the floor"
+    for wrong in ({"ankle_r": "up"}, {"ankle_r": {"turn": 3}}, {"ankle_r": 20}):
+        try:
+            ankle((0, wrong))
+            raise AssertionError(f"{wrong} must be refused")
+        except SystemExit:
+            pass
+
+    # the other leg does the same
+    def mirror(key):
+        turn = lambda v: v if isinstance(v, str) else [v[0], -v[1], *v[2:]] if isinstance(v, list) else {a: d if a in ("lean", "bend", "side") else -d for a, d in v.items()}
+        swap = lambda name: "_".join({"l": "r", "r": "l"}.get(w, w) for w in name.split("_"))
+        return key | {"pose": {swap(name): turn(v) for name, v in key["pose"].items()}}
+    right = measure(kick("roundhouse")[3] + ".glb")[2]
+    left = measure(kick("roundhouse", keys=[mirror(k) for k in json.loads((folder / "roundhouse.json").read_text())["keys"]])[3] + ".glb")[2]
+    off = max(norm(left[0][:, left[2][f"{b}_l"]] * [-1, 1, 1] - right[0][:, right[2][f"{b}_r"]]).max() for b in ("calf", "foot", "ball", "hand"))
+    assert off < .03, f"a kick with the left leg is {off * 100:.0f} cm off its mirror image"
+
+    # only the name of its event tells a knee strike from a step
+    knee = lambda title: kick("front_kick", events={f"{title}_start": 7, f"{title}_end": 9})
+    assert any("knee_r" in r and "m/s" in r for r in knee("hit_knee")[0]) and not {"SOFT HIT", "LEG ONLY"} & names(knee("hit_knee")[1])
 
 
 def flow_tests(run, tmp):
@@ -1618,6 +1827,7 @@ def selftest():
         assert any("TOO CLOSE" in x for x in run("folded", keys=stiff, weapon={}, events={})[2]), "a hand inside the shoulder must be flagged"
         joint_tests(run, tmp)
         hit_tests(run, tmp)
+        kick_tests(run, tmp)
         flow_tests(run, tmp)
     print("selftest ok")
 

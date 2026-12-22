@@ -2,11 +2,15 @@
 
 A Claude Code plugin for making game animations with more control. It works the way a game animator does: work out what the move should *feel* like, turn that into frames, weight and key poses, then build it and measure the result.
 
-![Stick-figure preview of a jab, cross and hook from three sides, with a close-up of each hand](docs/combo.gif)
+![Stick-figure preview of a jab, cross, hook and low kick from three sides, with a close-up of each hand](docs/kick_combo.gif)
 
 | Greatsword heavy attack | Ogre slam with a long warning |
 |---|---|
 | ![Stick-figure preview of a heavy greatsword swing](docs/greatsword_heavy.gif) | ![Stick-figure preview of an ogre slam](docs/ogre_slam.gif) |
+
+| Roundhouse kick | Spinning kick |
+|---|---|
+| ![Stick-figure preview of a roundhouse kick](docs/roundhouse.gif) | ![Stick-figure preview of a spinning kick](docs/spin_kick.gif) |
 
 | Shove with open hands | Walk loop |
 |---|---|
@@ -40,7 +44,9 @@ Each hand has all its fingers and eight poses to open and close between: fist, g
 
 A strike is built the way captured ones work: the hips drive first, the hand stays back until the last moment, then everything arrives together with the arm nearly straight. There are eleven finished strikes to start from (jab, cross, hooks, uppercut, body shot, overhand, shove, slash, backhand and thrust) and a combo where every hit winds up the next. They are all in [references/strikes.md](references/strikes.md) with the numbers behind them.
 
-Every hit is compared with those numbers, and one that lands softly is called out with the reason: too slow, arm too bent, or the body not behind it.
+Kicks have their own page, [references/kicks.md](references/kicks.md), and five finished ones: front, low, roundhouse, side and spinning. The knee folds and opens, the standing foot turns with the hips, the foot points or flexes, and the body leans away and stays over one leg. A second combo ends its three punches with a low kick.
+
+Every hit is compared with captured ones, and one that lands softly is called out with the reason: too slow, arm or leg too bent and by how many cm, or the body not behind it.
 
 ## Install
 
@@ -74,8 +80,8 @@ Try it:
 Tested:
 
 - Building and measuring clips. The `.glb` files pass the Khronos validator, and in Blender 5.3 every bone lands where the script put it.
-- The joint and hit checks: 20 motion-captured strikes pass all of them, and each fault is noticed when it is put into a good clip.
-- The eleven strikes, the combo, the loops, the hand poses and the poses in the joint guide, on a mannequin.
+- The joint and hit checks: 20 motion-captured strikes pass all of them, and each fault is noticed when it is put into a good clip. Of 33 captured kicks, 31 pass the kick checks. The other two are a jumping knee and a flying twist.
+- The eleven strikes, the five kicks, both combos, the loops, the hand poses and the poses in the joint guide, on a mannequin.
 - What the body does by itself: strikes rebuilt from a few of their own poses came closer to the captured ones than with version 1.4.
 - Reading four real Kimodo `.bvh` exports.
 - `create`, `prompt` and `audit` in fresh Claude Code sessions, with version 1.2. The Llama version was followed by a small Claude model, not by Llama itself.
@@ -92,7 +98,7 @@ python scripts/motion.py check your_clip.glb -o out      # or a .bvh in centimet
 python scripts/motion.py selftest
 ```
 
-The file format is in [references/clip-format.md](references/clip-format.md). Older clips still build. Since 1.3 their arms look more natural, and a hand or blade out of human reach is reported. Since 1.4 their arms speed up into a hit, and a soft hit is reported. Since 1.5 the skeleton has fingers, shoulders and hips tip unless you give a `tilt`, and nothing stops dead. The timing figures and their sources are in [references/playbook.md](references/playbook.md).
+The file format is in [references/clip-format.md](references/clip-format.md). Older clips still build. Since 1.3 their arms look more natural, and a hand or blade out of human reach is reported. Since 1.4 their arms speed up into a hit, and a soft hit is reported. Since 1.5 the skeleton has fingers, shoulders and hips tip unless you give a `tilt`, and nothing stops dead. Since 1.6 a foot can hang in the air (`ankle_l`, `ankle_r`), and kicks are checked. The timing figures and their sources are in [references/playbook.md](references/playbook.md).
 
 ## License
 
