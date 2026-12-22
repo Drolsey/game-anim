@@ -23,7 +23,7 @@ Working examples: eleven [strikes](strikes.md#eleven-strikes-to-start-from) with
 - `length` is the last frame. A 30-frame clip has frames 0 to 30.
 - `weapon` is optional. `length` is only drawn in the preview. `offhand` locks the other hand to the grip, that many cm below the main hand, so leave it out for one-handed weapons and do not key that hand when it is set.
 - `hands` is optional and is about empty hands: one of the [hand poses](joints.md#fingers) for both, or one for each as above. Left out, hands are fists in an unarmed clip with a `hit_start`, and relaxed otherwise. A hand on a weapon grips it.
-- `life` is optional: `ready` is a fighter on their toes, `calm` a person who breathes and shifts their weight, `none` your keys and nothing else. Left out, it is `ready` with a weapon, a `hit_start` or fists, and `calm` otherwise.
+- `life` is optional: `ready` is a fighter on their toes, `calm` a person who breathes and shifts their weight, `none` your keys with plain in-betweens. Left out, it is `ready` with a weapon, a `hit_start` or fists, and `calm` otherwise.
 - `events` are any names. `hit_start` and `hit_end` are checked against the swing. In a clip with several hits, call them `hit1_start`, `hit1_end`, `hit2_start` and so on.
 - A key lists **only the controls that change there**. Each control has its own timeline, which is how you offset parts: key the hips at frame 10 and the hand at frame 13.
 - Two entries may share a frame, when controls need different easing.
@@ -59,7 +59,7 @@ Set `"hands_space": "world"` on the clip when hands hold something fixed, such a
 
 | Value | Use |
 |---|---|
-| `smooth` | Default. Flows through keys, never overshoots them |
+| `smooth` | Default. Flows through keys without stopping at them |
 | `accelerate` | Into a strike or a landing: starts slow, arrives fast |
 | `settle` | Out of a strike: starts fast, dies away. From a resting pose it pops, so use `smooth` there |
 | `linear` | Steady travel, such as the root in a loop |
@@ -77,7 +77,7 @@ Your keys say where the body is at the important moments. In between, the script
 - **In a loop, the upper body trails the legs** by one or two frames.
 - **Fists clench for the hit** and loosen after it. The fingers of an open hand trail behind.
 
-The first and the last frame stay exactly your keys, so clips still join. All of it is small. A big overshoot, a clear delay or a real change of weight is yours to key. `"life": "none"` switches the whole list off, and so does `--stepped`.
+The first and the last frame stay exactly your keys, so clips still join. All of it is small. A big overshoot, a clear delay or a real change of weight is yours to key. `"life": "none"` keeps only the swing with the chest and the clenching fists, and `--stepped` switches the whole list off.
 
 ## Habits that make it look right
 
