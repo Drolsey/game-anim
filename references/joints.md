@@ -23,15 +23,15 @@ So turning a hand is the forearm's job, and the wrist adds a small bend on top. 
 
 The script plans the shoulder, elbow, forearm and wrist over the whole move. Leave them alone until you have seen the result, with one exception: **aim the palm of an empty hand at each important pose.** It cannot be guessed. In 20 motion-captured strikes, neither the place of the hand nor its speed told how far the forearm was turned, because that is technique.
 
-- `palm_l`, `palm_r`: `in` (towards the other hand), `out`, `down`, `up`, `back` (towards yourself), `forward`, or a direction in between. Two poses with different palms are what makes a forearm turn.
+- `palm_l`, `palm_r`: `in` (towards the other hand), `out`, `down`, `up`, `back` (towards yourself), `forward`, or a direction such as `[0, 0.4, -1]`, down and a little to the right. Two poses with different palms are what makes a forearm turn. A palm faces sideways from its forearm, so a hook is `in`, not `back`.
 - `elbow_l`, `elbow_r`: only when the technique needs it, as in a hook. Write `null` at a later key to give it back to the script, or it stays out for the rest of the clip.
-- `wrist_l`, `wrist_r`: an accent. Cock a fist 5-10 back in the load, and let it give 5-15 to the palm just after contact.
-- `hands`: a `fist` stays firm. A `relaxed` hand trails its forearm a little, and bends at the wrist to meet the palm you asked for, such as a stop sign or a hand flat on a table.
-- **With a weapon, `blade` decides the forearm and the wrist.** Add a palm there only to roll the blade, for example to show its flat side to the camera.
+- `wrist_l`, `wrist_r`: an accent, `{"bend": 10}` to the palm or `{"side": 10}` to the thumb. Cock a fist 5-10 back in the load (`-8`), and let it give 5-15 to the palm just after contact.
+- `hands`: a `fist` stays firm. A `relaxed` hand trails its forearm a little, and bends at the wrist to meet the palm you asked for: a palm strike, a shove, a stop sign, a hand flat on a table.
+- **With a weapon, `blade` decides the forearm and the wrist.** Add a palm there only to roll the blade, for example to show its flat side to the camera in a wind-up.
 
 ## Empty-hand poses
 
-Built with the script and checked on a mannequin. The left foot is ahead. To mirror one, swap `l` and `r` and change the sign of every *right* number, `tilt` and `turn`.
+Built with the script and checked on a mannequin. The left foot is ahead, and the free hand is back at its guard. `palm` and `elbow` are seen from the chest, hands are not. To mirror a pose, swap `l` and `r` and change the sign of every *right* number, `tilt` and `turn`.
 
 | Pose | Chest `turn` | Hand | Palm | Elbow |
 |---|---|---|---|---|
@@ -58,9 +58,9 @@ For any hand *a* ahead of the chest and *b* to its right, with the chest turned 
 
 ## Weapon poses
 
-- A handle crosses the palm. A relaxed hand holds the blade 45-90 degrees away from the forearm. The wrist can bring it down to about 15-20, and never points it back along the arm.
-- **Place the hand so that the forearm helps.** A level blade needs the elbow *behind* the hand, not under it, so reach further forward or lower the hand.
-- When a cut lands, the arm is almost straight and the blade still points 20-30 degrees above level. The tip drops afterwards, as the hands come down.
+- A handle crosses the palm, so a blade leans away from the forearm, to the thumb side: 45-65 degrees is comfortable. At full stretch the wrist and the grip bring that down to about 20, never to 0.
+- **Place the hand so that the forearm helps.** To level a blade, reach forward and keep the hand lower than the elbow. A raised hand with the elbow under it holds a blade up, not forward.
+- When a cut lands, the arm is almost straight and the blade still points 10-30 degrees above level. The tip drops afterwards, as the hands come down.
 - The edge leads a fast cut by itself.
 
 | One-handed pose | Chest `turn` | `hand_r` | `blade_r` |
@@ -91,7 +91,7 @@ For two hands on one handle, start from [greatsword_heavy.json](examples/greatsw
 
 The two bottom rows of the sheet show each hand, large, from the front 3/4 view. The palm is light, the back of the hand is dark, the thumb is yellow, and the white stripe is the thumb side of the forearm. At each key pose ask:
 
-1. Does the palm face where a person's would? Do the move yourself and look at your hand.
+1. Does the palm face where a person's would? Compare it with the tables above, or with your own hand.
 2. Is it a different side of the hand in the guard and at the contact? If not, the forearm never turned.
 3. Does the stripe run towards the thumb? If not, the wrist is doing the forearm's job.
 4. Is the wrist slightly bent, without a sharp corner?
@@ -101,6 +101,7 @@ The two bottom rows of the sheet show each hand, large, from the front 3/4 view.
 | Message | What to do |
 |---|---|
 | BLADE OUT OF REACH | Move the hand so that the forearm points nearer to where the blade should go, or turn the blade less |
+| PALM OUT OF REACH | The forearm points the way you aimed the palm. Aim it to one side of the forearm, or open the hand |
 | BROKEN WRIST | Turn the forearm or move the hand. In your own clip, aim the palm or take out some `wrist` |
 | SPINNING HAND | Start the turn earlier and spread it over more frames |
 | WELDED WRIST | Aim the palm at two or more poses, differently |
@@ -111,6 +112,8 @@ The two bottom rows of the sheet show each hand, large, from the front 3/4 view.
 In a clip made elsewhere, the first repair for a broken or spinning wrist is to move the turn from the hand bone to the forearm bone.
 
 These checks were set so that 20 motion-captured strikes pass them all. Passing is the least a clip should do. It does not mean the hands look good, so look at them.
+
+**What a good striking arm measures.** In the middle half of those 20 strikes, the forearm turned 40-75 degrees, the wrist bent through a range of 10-30, and the shoulder moved 20-45. Straight punches sit at the low end, hooks and swings at the high end.
 
 ## Sources
 
