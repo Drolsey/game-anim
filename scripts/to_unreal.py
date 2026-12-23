@@ -226,13 +226,12 @@ def put_on(turns, places, rest):
     chains = {b: (SPINE, i / len(spine)) for spine in [sorted(b for b in rest if re.fullmatch(r"spine_\d+", b))] for i, b in enumerate(spine, 1)}
     neck = sorted(b for b in rest if re.fullmatch(r"neck_\d+", b)) + ["head"]
     chains |= {b: (NECK, i / len(neck)) for i, b in enumerate(neck, 1)}
-    both, frames = grip_of(turns, places) if "weapon_r" in turns else None, []
-    fist = {}
-    for s in "lr":                                        # the middle of a closed hand
-        knuckles = [at(f"{f}_01_{s}") for f in FINGERS if f"{f}_01_{s}" in rest]
-        if both and len(knuckles) == 4:
+    both, frames, fist = grip_of(turns, places) if "weapon_r" in turns else None, [], {}
+    for s in "lr":                                        # the middle of a closed hand, where a handle goes through
+        if all(f"{f}_01_{s}" in rest for f in FINGERS):
+            knuckles = [at(f"{f}_01_{s}") for f in FINGERS]
             f = unit(add(at(f"middle_01_{s}"), at(f"hand_{s}"), -1))
-            palm = unit(cross(f, add(at(f"index_01_{s}"), at(f"pinky_01_{s}"), -1)))
+            palm = unit(cross(f, add(knuckles[0], knuckles[3], -1)))
             palm = palm if dot(palm, add(at(f"middle_03_{s}"), at(f"middle_01_{s}"), -1)) > 0 else tuple(-x for x in palm)
             fist[s] = add(add(add(tuple(sum(x) / 4 for x in zip(*knuckles)), at(f"hand_{s}"), -1), palm, 2.7), f, -.6)
     for i in range(len(turns["root"])):
@@ -264,6 +263,8 @@ def put_on(turns, places, rest):
                 if b not in now and b not in chains:
                     D[b] = D[up]
                 P[b] = add(P[up], turn(D[up], add(at(b), at(up), -1)))
+                if b[:-1] == "weapon_" and b[-1] in fist:
+                    P[b] = add(P[f"hand_{b[-1]}"], turn(D[f"hand_{b[-1]}"], fist[b[-1]]))
         for b, of in COPIES.items():
             if b in rest:
                 D[b], P[b] = D[of], add(P[of], turn(D[of], add(at(b), at(of), -1)))
@@ -294,7 +295,7 @@ def write(path, mesh, folder, prefix="", export=None):
         for b in driven:
             up = rest[b][0]
             q = mul(inv(G[up]), G[b]) if up else G[b]
-            p = turn(inv(G[up]), add(P[b], P[up], -1)) if b == "pelvis" or b in COPIES else rest[b][3] if up else P[b]
+            p = turn(inv(G[up]), add(P[b], P[up], -1)) if b == "pelvis" or b in COPIES or "weapon" in b else rest[b][3] if up else P[b]
             row = keys.setdefault(b, ([], []))
             row[0].append(p)
             row[1].append(q if not row[1] or dot(q, row[1][-1]) >= 0 else tuple(-x for x in q))
