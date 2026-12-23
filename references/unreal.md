@@ -32,7 +32,7 @@ What you get:
 3. If you build the IK Retargeter yourself, align the rest poses *chain to chain*. With *mesh to mesh*, or without aligning, the hands came out turned round.
 4. **Switch root motion on.** It is off after an import and after a retarget: tick Enable Root Motion in the sequence, or use the Python below.
 5. `weapon_l` and `weapon_r` sit under the hands and turn with the grip. In the imported clip the blade runs along their Y axis. Map them to your character's weapon bones, or use them to line up a socket.
-6. **Keep to the frame rate of the project, 30 as a rule.** Unreal plays a new sequence at that rate, whatever the file has. In 5.9 a clip of 60 fps lost every second frame in the import, and a sequence whose length does not fit the rate can crash the editor.
+6. **Keep to the frame rate of the project, 30 as a rule** (Project Settings > Animation > Default Frame Rate). Unreal plays a new sequence at that rate, whatever the file has. In 5.9 a clip of 60 fps lost every second frame in the import, and a sequence whose length does not fit the rate can crash the editor.
 7. Unreal does not import `.bvh` files. For takes from Kimodo, `scripts/kimodo.py best` writes a `.glb` with these same bones.
 8. If the import looks wrong (one-frame clips and missing bones have been reported in some versions), go through Blender:
 

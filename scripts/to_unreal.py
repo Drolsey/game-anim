@@ -278,9 +278,9 @@ def put_on(turns, places, rest):
 
 
 # ---------- into the project ----------
-def sequence(folder, name, skeleton, fps):
+def sequence(folder, name, mesh, fps):
     """the Animation Sequence of this name, if this script made it, or a new one"""
-    target, assets = f"{folder}/{name}", unreal.EditorAssetLibrary
+    target, assets, skeleton = f"{folder}/{name}", unreal.EditorAssetLibrary, mesh.get_editor_property("skeleton")
     if assets.does_asset_exist(target):
         seq = unreal.load_asset(target)
         if not isinstance(seq, unreal.AnimSequence) or str(assets.get_metadata_tag(seq, MARK)) != "yes" or seq.get_editor_property("skeleton") != skeleton:
@@ -299,6 +299,7 @@ def sequence(folder, name, skeleton, fps):
     try:
         factory = unreal.AnimSequenceFactory()
         factory.set_editor_property("target_skeleton", skeleton)
+        factory.set_editor_property("preview_skeletal_mesh", mesh)
         seq = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, folder, unreal.AnimSequence, factory)
         if not seq:
             raise Stop(f"Unreal could not make {target}. Is {folder} a folder of this project?")
@@ -313,7 +314,7 @@ def write(path, mesh, folder, prefix="", export=None):
     name = prefix + re.sub(r"\W", "_", os.path.splitext(os.path.basename(path))[0])
     folder, assets = folder.rstrip("/"), unreal.EditorAssetLibrary
     new = not assets.does_asset_exist(f"{folder}/{name}")
-    seq = sequence(folder, name, mesh.get_editor_property("skeleton"), fps)
+    seq = sequence(folder, name, mesh, fps)
     try:
         rest = rest_of(seq, mesh)
         frames, size = put_on(turns, places, rest)
@@ -345,6 +346,9 @@ def write(path, mesh, folder, prefix="", export=None):
     root = keys["root"]
     moves = max(math.dist(p, root[0][0]) for p in root[0]) > 1 or min(abs(dot(q, root[1][0])) for q in root[1]) < .9999
     seq.set_editor_property("enable_root_motion", moves)
+    # Several characters can share a skeleton, as Manny and Quinn do. Unreal fits a sequence to the one that plays it, and for that it has to know
+    # whose proportions the keys have. Without this it takes those of the skeleton, and Quinn stood 4 to 6 cm off.
+    seq.set_editor_property("retarget_source_asset", mesh)
     saved = assets.save_loaded_asset(seq, False)
 
     cm = deg = 0                                          # read it back out of Unreal
