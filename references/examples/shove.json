@@ -4,25 +4,25 @@
   {"frame": 0, "name": "ready", "pose": {
     "root": [0, 0], "hips": [0, 0, 86], "hips_rot": {"turn": 12, "lean": 3}, "chest_rot": {"turn": 18, "lean": 14}, "head_rot": {"turn": 4, "lean": 8},
     "foot_l": [34, -14, 0], "foot_l_rot": {"turn": 6}, "foot_r": [-26, 17, 0], "foot_r_rot": {"turn": 35, "lean": 10},
-    "hand_l": [34, -12, -12], "palm_l": "in", "hand_r": [20, 22, -12], "palm_r": "in"}},
+    "hand_l": [34, -12, -12], "palm_l": "in", "wrist_l": {}, "hand_r": [20, 22, -12], "palm_r": "in", "wrist_r": {}}},
   {"frame": 2, "pose": {"root": [0, 0], "hips": [-6, 0, 81], "hips_rot": {"turn": 10, "lean": -2}}},
   {"frame": 3, "pose": {"foot_l": [34, -14, 0], "foot_l_rot": {"turn": 6}}},
   {"frame": 5, "name": "load", "ease": "accelerate", "pose": {
-    "hips": [6, 0, 76], "hips_rot": {"turn": 8, "lean": 0}, "chest_rot": {"turn": 10, "lean": -4}, "head_rot": {"turn": 3, "lean": 8},
-    "foot_r": [-26, 17, 0], "foot_r_rot": {"turn": 35, "lean": 14}, "hand_l": [6, -24, -14], "palm_l": [1, 0.3, 0.3], "hand_r": [4, 24, -14], "palm_r": [1, -0.3, 0.3]}},
+    "hips": [6, 1, 76], "hips_rot": {"turn": 14, "lean": 0}, "chest_rot": {"turn": 24, "lean": -4, "tilt": 6}, "head_rot": {"turn": 3, "lean": 8},
+    "foot_r": [-26, 17, 0], "foot_r_rot": {"turn": 35, "lean": 14}, "hand_l": [12, -22, -13], "palm_l": [1, 0.3, 0.3], "fingers_l": "relaxed", "hand_r": [-3, 25, -15], "palm_r": [1, -0.3, 0.3], "fingers_r": "relaxed"}},
   {"frame": 7, "name": "fire", "pose": {
-    "hips": [27, 0, 77], "hips_rot": {"turn": 2, "lean": 12}, "chest_rot": {"turn": 4, "lean": 14},
-    "foot_l": [70, -14, 4], "foot_l_rot": {"turn": 4, "lean": -14}, "foot_r": [-24, 17, 2], "foot_r_rot": {"turn": 20, "lean": 44}, "hand_l": [20, -21, -10], "hand_r": [18, 21, -10]}},
+    "hips": [27, 0, 77], "hips_rot": {"turn": 2, "lean": 12}, "chest_rot": {"turn": 8, "lean": 14, "tilt": 1},
+    "foot_l": [70, -14, 4], "foot_l_rot": {"turn": 4, "lean": -14}, "foot_r": [-24, 17, 2], "foot_r_rot": {"turn": 20, "lean": 44}, "hand_l": [23, -20, -10], "hand_r": [15, 22, -9]}},
   {"frame": 8, "name": "hit", "pose": {
-    "hips": [40, 0, 78], "hips_rot": {"turn": 0, "lean": 18}, "chest_rot": {"turn": -2, "lean": 34}, "head_rot": {"turn": 0, "lean": 14},
-    "foot_l": [76, -14, 0], "foot_l_rot": {"turn": 4}, "foot_r": [-18, 17, 4], "foot_r_rot": {"turn": 14, "lean": 54}, "hand_l": [60, -13, 0], "palm_l": "forward", "hand_r": [60, 13, 0], "palm_r": "forward"}},
+    "hips": [40, 0, 78], "hips_rot": {"turn": -3, "lean": 18}, "chest_rot": {"turn": -10, "lean": 34, "tilt": -5}, "head_rot": {"turn": 0, "lean": 14},
+    "foot_l": [76, -14, 0], "foot_l_rot": {"turn": 4}, "foot_r": [-18, 17, 4], "foot_r_rot": {"turn": 14, "lean": 54}, "hand_l": [57, -14, -2], "palm_l": "forward", "wrist_l": {"bend": -20}, "fingers_l": "spread", "hand_r": [62, 11, 3], "palm_r": "forward", "wrist_r": {"bend": -20}, "fingers_r": "spread"}},
   {"frame": 10, "name": "drives through", "pose": {
-    "root": [40, 0], "hips": [47, 0, 76], "hips_rot": {"turn": 0, "lean": 20}, "chest_rot": {"turn": -4, "lean": 42}, "foot_r": [2, 17, 4], "foot_r_rot": {"turn": 18, "lean": 44}, "hand_l": [61, -14, -2], "hand_r": [61, 14, -2]}},
+    "root": [40, 0], "hips": [47, 0, 76], "hips_rot": {"turn": -4, "lean": 20}, "chest_rot": {"turn": -14, "lean": 42, "tilt": -6}, "foot_r": [2, 17, 4], "foot_r_rot": {"turn": 18, "lean": 44}, "hand_l": [57, -15, -4], "hand_r": [63, 11, 1], "wrist_l": {"bend": -20}, "wrist_r": {"bend": -20}, "fingers_l": "spread", "fingers_r": "spread"}},
   {"frame": 12, "pose": {"foot_r": [16, 17, 0], "foot_r_rot": {"turn": 28, "lean": 24}}},
-  {"frame": 13, "pose": {"hips": [48, 0, 76], "hips_rot": {"turn": 2, "lean": 14}, "chest_rot": {"turn": -2, "lean": 38}, "head_rot": {"turn": 0, "lean": 16}, "hand_l": [50, -17, -8]}},
-  {"frame": 15, "pose": {"hand_r": [46, 19, -10], "palm_r": "forward"}},
-  {"frame": 20, "pose": {"root": [42, 0], "hips": [43, 0, 84], "hips_rot": {"turn": 12, "lean": 4}, "foot_r_rot": {"turn": 35, "lean": 10}, "hand_l": [36, -13, -14], "palm_l": "in"}},
-  {"frame": 22, "pose": {"chest_rot": {"turn": 17, "lean": 16}, "hand_r": [24, 21, -14], "palm_r": "in", "head_rot": {"turn": 4, "lean": 8}}},
+  {"frame": 13, "pose": {"hips": [48, 0, 76], "hips_rot": {"turn": 2, "lean": 14}, "chest_rot": {"turn": -6, "lean": 38}, "head_rot": {"turn": 0, "lean": 16}, "hand_l": [48, -17, -9], "fingers_l": "open"}},
+  {"frame": 15, "pose": {"hand_r": [46, 19, -10], "palm_r": "forward", "fingers_r": "open"}},
+  {"frame": 20, "pose": {"root": [42, 0], "hips": [43, 0, 84], "hips_rot": {"turn": 12, "lean": 4}, "foot_r_rot": {"turn": 35, "lean": 10}, "hand_l": [36, -13, -14], "palm_l": "in", "wrist_l": {}, "fingers_l": "relaxed"}},
+  {"frame": 22, "pose": {"chest_rot": {"turn": 17, "lean": 16}, "hand_r": [24, 21, -14], "palm_r": "in", "wrist_r": {}, "fingers_r": "relaxed", "head_rot": {"turn": 4, "lean": 8}}},
   {"frame": 28, "name": "ready", "pose": {
     "root": [42, 0], "hips": [42, 0, 86], "hips_rot": {"turn": 12, "lean": 3}, "chest_rot": {"turn": 18, "lean": 14},
     "foot_l": [76, -14, 0], "foot_l_rot": {"turn": 6}, "foot_r": [16, 17, 0], "foot_r_rot": {"turn": 35, "lean": 10},

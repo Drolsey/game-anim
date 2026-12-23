@@ -35,7 +35,7 @@ Choose the questions that matter for this motion. These are a menu, not a script
 
 For a walk, run or idle, replace the combat questions with speed, mood, how tired or injured, and what the hands carry.
 
-**Decide these yourself and show them, do not ask:** frame rate (30 unless the project says otherwise), exact frame counts, easing, joint offsets, palm directions, event names, blend times.
+**Decide these yourself and show them, do not ask:** frame rate (30 unless the project says otherwise), exact frame counts, easing, joint offsets, palm directions, hand poses, event names, blend times.
 
 When answers pull against each other, such as "very heavy" and "cancel any time", say so kindly, explain the trade in one sentence, and offer the version that keeps most of both.
 

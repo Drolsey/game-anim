@@ -1,6 +1,6 @@
 # How to make a hit land
 
-Read this page before any attack. A hit looks soft when the arm does it alone, when it opens at an even pace, or when it stops short of the target. Contents: [What a hard hit measures](#what-a-hard-hit-measures) · [The five poses](#the-five-poses) · [The step](#the-step) · [Eleven strikes](#eleven-strikes-to-start-from) · [Weapons and heavy hits](#weapons-and-heavy-hits) · [What the game adds](#what-the-game-adds) · [Messages](#messages)
+Read this page before any attack, and [kicks.md](kicks.md) as well before a kick. A hit looks soft when the arm does it alone, when it opens at an even pace, or when it stops short of the target. Contents: [What a hard hit measures](#what-a-hard-hit-measures) · [The five poses](#the-five-poses) · [The step](#the-step) · [Eleven strikes](#eleven-strikes-to-start-from) · [Combos](#combos) · [Weapons and heavy hits](#weapons-and-heavy-hits) · [What the game adds](#what-the-game-adds) · [Messages](#messages)
 
 ## What a hard hit measures
 
@@ -15,6 +15,8 @@ From 19 motion-captured strikes made for games: jabs, crosses, hooks, uppercuts,
 | Hips turn from the load to the hit | 60-85 degrees | |
 | Hips travel in the last half second | 60-80 cm with a step, 15-20 in place | under 14 |
 | Free hand, going the other way | 55-95 cm | under 30 |
+| Shoulder line, tipping up and down | 24-45 degrees | under 6 |
+| Hip line, tipping up and down | 8-18 degrees | |
 | From the load to the hit | 100 ms, which is 3 frames at 30 fps | |
 | Hips ahead of the hand, when each is half way | 20-35 ms, about 1 frame | under 5 or over 75 |
 | Fist back from the target, 4 frames later | 42-57 cm | |
@@ -37,8 +39,10 @@ Frames are at 30 fps, as in the examples below.
 
 - **Reach through the target.** Key the hand 1-3 cm further than the arm can go: the elbow ends 9 degrees from straight and nothing is reported. Only 4 cm nearer, it is still bent 29.
 - **Lean in.** Real chests lean 40-55 degrees on a straight punch and about 30 on a hook. An upright one looks polite.
+- **Tip the shoulders.** The striking shoulder rises a little in the load, is lower than the other at the hit, and drops further just after it. Leave `tilt` out of `chest_rot` and it follows from the hands. Give it when you want more.
 - **Drop to load, then push up into the hit.** The hips rise 6-16 cm in a jab, a hook or an uppercut. In a body shot, a thrust or a cut they stay down or sink.
 - **Keep the free hand away from its shoulder**, 40 cm or more, or tucked at the chin with the elbow down. In between, the elbow sticks out like a wing.
+- **Close the hand on the target.** Fists clench for the hit by themselves. For a grab, a slap or a palm strike, key `fingers_l` or `fingers_r` ([hand poses](joints.md#fingers)).
 - For a light move, make the load and the step smaller. Keep the three frames, the turn and the reach.
 
 ## The step
@@ -56,6 +60,21 @@ Every strike below stands on the same step, give or take a few cm, so you can sw
 
 End on the first pose, with one travel added to the hips, both feet and `root`. Then any strike with the same guard can follow any other.
 
+## From the stance and back
+
+While nobody attacks, the game plays a fight stance such as [stance.json](examples/stance.json). It is rarely the guard of the strike: the feet stand closer together, or the hands are higher. Then the feet slide while the game blends from one to the other. So name the stance in the clip:
+
+```json
+{"name": "jab", "stance": "../stance/clip.json", "...": "everything else as before"}
+```
+
+The strike now starts in exactly that pose and comes back to it. Change the stance later, build again, and every strike follows. This works for kicks, combos and weapons too.
+
+- **The hit stays as it is,** and so does the load. The front foot still lands where you put it. From a shorter stance it steps further, and the body ends up further on: with this stance the jab travels 60 cm instead of 46.
+- The stance needs the same foot in front, and the same weapon. If it has no weapon, the arm with the weapon keeps its own pose.
+- A clip that does not come back to its guard, such as the first half of a combo in two files, only starts in the stance.
+- A stance that is much wider or lower can pull the back foot out of reach at the hit. The builder says so. Lift that foot earlier or bring its spot forward.
+
 ## Eleven strikes to start from
 
 Each one is a finished clip, free of problems and checked on a mannequin. **Copy the closest file and change it.** Numbers in pairs are the load, then the hit. The hand is at the load, one frame before, and at the hit.
@@ -69,12 +88,33 @@ Each one is a finished clip, free of problems and checked on a mannequin. **Copy
 | [Uppercut](examples/uppercut.json) | 70, 86 | 46, -20 | 66, -48 | 38, 10 | `[-26, 34, -24]` `[16, 32, -42]` `[63, 2, 11]` | The lowest load. The fist dips to the waist, then the legs stand up under it |
 | [Body shot](examples/body_shot.json) | 74, 67 | 46, -17 | 82, -36 | 32, 56 | `[-26, 30, -4]` `[6, 45, -4]` `[68, 10, -8]` | The hips sink into the hit instead of rising, and the chest leans the furthest |
 | [Overhand](examples/overhand.json) | 78, 77 | 46, -20 | 80, -44 | 12, 42 | `[-34, 30, 2]` `[6, 38, 34]` `[66, 4, 10]` | The fist goes over the top, and the chest falls after it |
-| [Shove, both hands](examples/shove.json) | 76, 78 | 8, 0 | 10, -2 | -4, 34 | `[4, 24, -14]` `[18, 21, -10]` `[60, 13, 0]` | No turn at all: the step and the lean do the work |
+| [Shove, both hands](examples/shove.json) | 76, 78 | 14, -3 | 24, -10 | -4, 34 | `[-3, 25, -15]` `[15, 22, -9]` `[62, 11, 3]` | Hardly any turn: the step and the lean do the work. The fingers spread and the wrists give |
 | [Slash](examples/slash.json) | 79, 77 | 43, -20 | 84, -32 | 8, 22 | `[-22, 32, 20]` `[14, 46, 12]` `[66, 10, -6]` | Hand high and back. The blade still points up one frame before it lands, then cuts through to the far side |
 | [Backhand cut](examples/backhand.json) | 78, 79 | -28, 18 | -68, 8 | 16, 20 | `[4, -34, 6]` `[24, -36, 6]` `[52, 20, -4]` | Wound up across the body, which takes 3 frames more: load at 8, hit at 11 |
 | [Thrust](examples/thrust.json) | 77, 75 | 42, -20 | 80, -40 | 8, 30 | `[-14, 25, -8]` `[9, 48, -18]` `[70, 10, -6]` | The point faces the target all the way, and the free arm opens behind |
 
 To mirror a strike, swap `l` and `r` and change the sign of every *right* number, `tilt` and `turn`.
+
+## Combos
+
+[combo.json](examples/combo.json) is a jab, a cross and a lead hook in 1.5 seconds. It is one move instead of three, for these reasons:
+
+- **Each hit winds up the next.** When a jab lands, the chest is turned 80 degrees to the right, and that is the load of a cross. So never go back to the guard in between. Go from the follow-through straight to the next load.
+
+  | After one of these | The body is wound up for |
+  |---|---|
+  | Jab, lead hook, backhand cut | Cross, rear hook, uppercut, body shot, overhand, slash, thrust, a kick with the back leg |
+  | Cross, rear hook, uppercut, body shot, overhand, slash, thrust, a kick with the back leg | Jab, lead hook, backhand cut |
+
+- **Hits are 7-8 frames apart:** 4-5 from a hit to the next load, then the usual 3 to the hit. Shorten the first part if you must, never the second.
+- **The arms swap places.** The fist that landed comes home while the other one loads, so no arm ever waits.
+- **The feet keep going.** The jab steps, the cross stands and pushes off its back foot, the hook steps again. Three big steps in a row would look like fencing.
+- **The last hit is the biggest:** the lowest load, the widest swing and the longest settle. Hits of equal size look like a machine.
+- **A kick needs a little longer.** [kick_combo.json](examples/kick_combo.json) puts a low kick behind the same three punches, 11 frames after the hook. The front foot steps and turns out while the hook is still swinging through, and then the [kick](kicks.md) goes as it does alone.
+
+Name the windows `hit1_start`, `hit1_end`, `hit2_start` and so on, and every hit is measured by itself.
+
+For one hit per button press, cut the clip just after each follow-through, at frames 8 and 15 here, and make the parts sections of one montage. When the next press does not come, play the way back to the guard from the single strike instead.
 
 ## Weapons and heavy hits
 
@@ -93,10 +133,11 @@ The clip carries the body. The other half of an impact happens in the game, on t
 |---|---|
 | SOFT HIT: the hand reaches only ... | Load it further back, and put 3 frames between the load and the hit |
 | SOFT HIT: the shoulder behind it ... | Turn the chest more between the load and the hit, and let the step land on the hit |
-| SOFT HIT: the arm stays bent ... | Put the hand further out. For more reach, turn the chest further |
+| SOFT HIT: the arm stays bent ... | Put the hand further out, by as many cm as it says. For more reach, turn the chest further |
 | SOFT HIT: the hips are ... ahead | Add the fire pose. One frame before the hit, the hips should have only a little more than half of their way behind them |
 | ARM LEADS THE BODY | Hips first. Move their load key 2 frames earlier than the hand's |
 | EVERYTHING AT ONCE | The same. Let the hips set off while the arm is still going back |
+| LEVEL SHOULDERS | Leave `tilt` out of `chest_rot`, or let one shoulder drop in the load and the other at the hit |
 | ARM ONLY | Change everything it names. Two of them together make a statue with a moving arm |
 
 SOFT HIT needs a `hit_start` event. A spell, a throw or a slow push may be soft on purpose: then say so.

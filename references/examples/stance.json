@@ -1,0 +1,6 @@
+{"name": "stance", "fps": 30, "length": 120, "loop": true, "life": "ready", "hands": "fist",
+ "keys": [
+  {"frame": 0, "name": "on guard", "pose": {
+    "root": [0, 0], "hips": [1, 1, 86], "hips_rot": {"turn": 29, "lean": 5}, "chest_rot": {"turn": 40, "lean": 12}, "head_rot": {"turn": 3, "lean": 16},
+    "foot_l": [26, -11, 0], "foot_l_rot": {"turn": 9}, "foot_r": [-26, 11, 0], "foot_r_rot": {"turn": 39, "lean": 6},
+    "hand_l": [37, -9, -2], "palm_l": "in", "hand_r": [15, 21, -6], "palm_r": "in"}}]}

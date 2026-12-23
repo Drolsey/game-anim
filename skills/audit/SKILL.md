@@ -8,7 +8,7 @@ argument-hint: "[file, video or description]"
 
 Find what stops this animation from doing its job, and say exactly how to fix it. A useful note names the frame, the body part, the cause and the change. "Needs more weight" is not a note.
 
-Shared files are in `${CLAUDE_PLUGIN_ROOT}` (two folders above this file). Read `references/playbook.md`, `references/strikes.md` for any attack, `references/joints.md` for hands and arms, and `references/brief.md` for the feel dictionary.
+Shared files are in `${CLAUDE_PLUGIN_ROOT}` (two folders above this file). Read `references/playbook.md`, `references/strikes.md` for any attack, `references/kicks.md` for a kick, `references/joints.md` for hands and arms, and `references/brief.md` for the feel dictionary.
 
 ## 1. Know what it is for
 
@@ -39,9 +39,9 @@ Earlier faults matter more. There is no use polishing overlap on a move that ans
 1. **Purpose.** Does it say what it should? Does each word of the brief show?
 2. **Response and timing.** First visible change, startup, active, recovery, cancel point, against the playbook's table for its job.
 3. **Readability.** Silhouette at the key pose from where the player really sees it: from behind for their own character, from the front for an enemy. Wind-up unlike other moves. Is the strongest pose the important one?
-4. **Weight and body mechanics.** Order of force from the ground up, hips, balance, contacts, opposition, how it stops. For an attack, does the hit land hard? The line `if this is a strike:` gives the speed of the hand and of the shoulder behind it, how straight the arm gets and how far the hips are ahead, next to the ranges of captured strikes. The script does not judge them for a bare file, so compare them yourself with `references/strikes.md`. No such line means that the hand never passed 6 m/s, far too slow for a strike.
-5. **Joints.** Does the forearm turn between the poses, or does the hand keep one angle? Does the shoulder go with the reach? Do the wrists bend a little, and never spin or break? Clips that feel stiff often fail here, and it is hard to see from a distance, so look at the hand rows. `references/joints.md` has the questions and the ranges of real strikes.
-6. **Spacing and polish.** Arcs, offsets, holds, settle, pops, left-right mirroring.
+4. **Weight and body mechanics.** Order of force from the ground up, hips, balance, contacts, opposition, how it stops. For an attack, does the hit land hard? The line `if this is a strike:` gives the speed of the hand and of the shoulder behind it, how straight the arm gets and how far the hips are ahead, next to the ranges of captured strikes. The script does not judge them for a bare file, so compare them yourself with `references/strikes.md`. No such line means that the hand never passed 6 m/s, far too slow for a strike. For a kick the line is `if this is a kick:`, and the ranges are in `references/kicks.md`: does the knee fold and open, does the standing foot turn with the hips, does the body lean away and stay over that foot? Do the shoulders and hips tip up and down? The line `shoulder line tips` has the numbers: captured strikes tip 16-54 and 6-39 degrees, and a body that turns with level shoulders looks like a turret.
+5. **Joints.** Does the forearm turn between the poses, or does the hand keep one angle? Does the shoulder go with the reach? Do the wrists bend a little, and never spin or break? Clips that feel stiff often fail here, and it is hard to see from a distance, so look at the hand rows. Do the fingers open, close and relax with the action, or are they frozen? `references/joints.md` has the questions and the ranges of real strikes.
+6. **Spacing and polish.** In-between poses, arcs, offsets, holds that breathe, settle, pops, left-right mirroring.
 7. **Fitting the game.** Loop seam, start and end poses, root motion against capsule, blend lengths, notify states, hit window coverage, frame-rate independence.
 
 ## 4. Report
