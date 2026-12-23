@@ -58,12 +58,14 @@ Epic ships its own server, the **Unreal MCP** plugin (`ModelContextProtocol`). E
 - No answer? The Output Log should say `Starting MCP server on port`. If it does not, run `ModelContextProtocol.StartServer`.
 - Two editors need two ports. Start the second one with `-ModelContextProtocolPort=8001`.
 
-**How its tools work.** You see four: `list_toolsets`, `describe_toolsets`, `describe_tools`, `call_tool`. Find a tool, read its arguments, then call it. The list is long. For a clip you need these two:
+**How its tools work.** You see four: `list_toolsets`, `describe_toolsets`, `describe_tools`, `call_tool`. Find a tool, read its arguments, then call it. The list is long. For a clip you need these:
 
 | Job | Tool | Arguments |
 |---|---|---|
 | Nearly everything | `editor_toolset.toolsets.python_scripting.PythonScriptingTools.execute_python` | `{"script": {"content": "<python>"}}` |
 | Import a clip, for a character with other bone names | `EditorToolset.SkeletalMeshToolset.ImportFile` | `{"folderPath": "/Game/Anim/Proto", "assetName": "SK_jab", "sourceFile": "C:/clips/jab.glb", "bReplaceExisting": false, "bSave": true}` |
+| Find the window of an open sequence | `SceneCaptureToolset.SceneCaptureToolset.ListEditorViewports` | `{}` |
+| Take a picture of it, here from the side | `SceneCaptureToolset.SceneCaptureToolset.CaptureEditorViewport` | `{"viewportId": "<from the list>", "captureTransform": {"translation": {"x": 540, "y": 30, "z": 95}, "rotation": {"pitch": 0, "yaw": 180, "roll": 0}}}` |
 
 **Rules for `execute_python`** (all of them: `read_me` in the same toolset)
 - Every call starts empty: names from the call before are gone.
@@ -99,23 +101,57 @@ to_unreal.report(["C:/clips/cross_punch.glb", "--mesh", "/Game/Characters/Hero/S
 4. **Another skeleton:** import the clip with `ImportFile`. The mesh, its skeleton and the sequence, `SK_jab_Anim`, land in `/Game/Anim/Proto/jab/SkeletalMeshes/`. `unreal.AnimationLibrary.get_sequence_length(seq)` should equal frames / fps. One frame long means the import failed: use the FBX route in [unreal.md](unreal.md#any-other-skeleton-import-and-retarget). Then retarget it with the [Python there](unreal.md#events-a-montage-and-a-retarget-from-python), and [look at the wrists again](unreal.md#look-at-the-wrists-again-on-your-character).
 5. Add the hit window and the montage, with the same page. Read them back.
 6. Offer the Blueprint hook-up. Show it before changing an existing Blueprint.
-7. Capture the viewport if a capture tool is listed. Otherwise ask the user how it looks.
+7. **Look at it.** Open the sequence, find it in the list of viewports by its `assetPath`, and take two or three pictures:
+
+```python
+import unreal
+seq = unreal.load_asset("/Game/Anim/Combat/cross_punch")
+unreal.get_editor_subsystem(unreal.AssetEditorSubsystem).open_editor_for_assets([seq])
+```
+
+   The clip plays on meanwhile. So the pictures show whether the character is whole and stands on the floor, but not a certain frame. For certain frames, write the sequence out (below) and look at the pictures of `motion.py check`. Close the window when you are done, with `close_all_editors_for_asset(seq)` of the same subsystem: Unreal 5.9 crashed when a script quit it with such a window open. How the move feels, only the user can say, so ask.
 
 ### Kimodo inside Unreal
 
-Unreal 5.9 can run NVIDIA Kimodo in Sequencer, on the user's own character. Epic calls it GaiA and marks it Experimental; the plugins are *AnimGenOffline* and *Kimodo*. It takes target poses, so it can fill in the movement between the key poses of a clip without leaving the editor. The names below were looked up in the editor (5.9.0), and [Epic's page](https://dev.epicgames.com/documentation/unreal-engine/API/Plugins/AnimGenOffline/UAnimGenOfflineScriptingSubsyste-) explains them. **This set has not made a move with them yet**, so make one call at a time and read every answer. The files from the `kimodo` skill are the other way, and they do not need the editor.
+Unreal 5.9 can run NVIDIA Kimodo in Sequencer, on the user's own character. Epic calls it GaiA and marks it Experimental; the plugins are *AnimGenOffline* and *Kimodo*. It takes target poses, so it can fill in the movement between the key poses of a clip without leaving the editor. Step 2 below has been run in 5.9.0. **No move has been generated with it yet by this set**, so go slowly from step 3 on and read every answer. The files from the `kimodo` skill are the other way, and they do not need the editor.
 
 The user has to set it up:
 - Enable both plugins and restart. Unreal then fetches about 66 Python packages into the project's `Intermediate` folder, PyTorch with its 3.3 GB among them. The first start takes several minutes (seen in 5.9).
-- Give Unreal their own Hugging Face token with access to Llama 3 8B Instruct. The first generation downloads the models.
+- Enter their own Hugging Face token, with access to Llama 3 8B Instruct, in Editor Preferences > Plugins > Kimodo. That is for them to do: never ask for it. The first generation downloads about 18 GB more (docs).
 
-Everything is on `unreal.get_editor_subsystem(unreal.AnimGenOfflineScriptingSubsystem)`. The same functions are listed as tools, in `AnimGenOffline.AnimGenOfflineScriptingSubsystem` and `Kimodo.KimodoScriptingSubsystem`. Unreal brings its own guide for agents along: `list_pose_generator_classes` answers with its path, in `agent_guide_file`. Read it first, and go by it where it differs from this page.
+Unreal brings its own guide for agents along, one part for the tool and one for Kimodo. Call `import animgenoffline_agent`, then `animgenoffline_agent.guide("")` or `animgenoffline_agent.guide("", "Kimodo")` for the list of sections, and put the name of one in the first quotes to read it. Go by it where it differs from this page.
 
 1. Put the clip on their character, as above.
-2. `open_or_create_level_sequence`, then `add_character` with their mesh. Kimodo is the generator it takes by itself. `set_section_duration`: a second more than the clip before it, half a second after it, 10 seconds at most. `set_anim_description`: one sentence.
-3. For every key pose: read it from that sequence with `unreal.AnimPoseExtensions.get_anim_pose_at_frame` and `get_bone_pose`, make a target with `add_target_pose_keys`, and set it with `set_target_pose_bone_transforms`. Read it back with `get_targets`.
-4. `set_pose_generator_properties` with up to 8 variations, `generate_animations_async`, then `get_generation_status`. `get_target_errors` says how far the result is from each pose.
-5. `export_all_variations` with `save=True` makes one sequence per take. Export them to `.glb` and compare them with `scripts/kimodo.py best <folder> --clip clip.json`. Files like these are ranked, not repaired, so look at the wrists first.
+2. Hand over the key poses. Five are a good start, 20 are the most, and one sentence covers up to 10 seconds:
+
+```python
+import json
+import unreal
+clip = unreal.load_asset("/Game/Anim/Combat/cross_punch")
+mesh = unreal.load_asset("/Game/Characters/Hero/SKM_Hero")
+frames, fps, before = [0, 5, 8, 12, 28], 30, 30  # the key poses, the frame rate, and one second to get into the first pose
+seconds = (before + frames[-1] + fps / 2) / fps
+maker = unreal.get_editor_subsystem(unreal.AnimGenOfflineScriptingSubsystem)
+sequence = maker.open_or_create_level_sequence("/Game/Anim/Proto/LS_cross_punch", fps, seconds)
+section = maker.add_character(sequence, mesh)
+maker.set_section_options(section, json.dumps({"auto_generate_on_change": False}))  # or it can start by itself after every change
+maker.set_section_duration(section, seconds)
+maker.set_movement_source(section, unreal.AnimGenOfflineMovementSource.GENERATED_ANIMATION)  # or it stays on its spot
+maker.set_anim_description(section, "A person in a fighting stance throws a hard right cross and returns to the stance.")
+maker.set_pose_generator_properties(section, json.dumps({"NumVariations": 4}))
+maker.add_target_pose_keys(section, [before + f for f in frames])
+bones = json.loads(maker.get_targets(section))["bone_names"]
+options = unreal.AnimPoseEvaluationOptions()
+options.set_editor_property("optional_skeletal_mesh", mesh)
+for f in frames:
+    pose = unreal.AnimPoseExtensions.get_anim_pose_at_frame(clip, f, options)
+    places = [unreal.AnimPoseExtensions.get_bone_pose(pose, bone, unreal.AnimPoseSpaces.WORLD) for bone in bones]
+    maker.set_target_pose_bone_transforms(section, before + f, bones, places, [])
+[section.get_path_name(), maker.get_generation_status(section)]
+```
+
+3. Generate with `await maker.generate_animations_async([section], False, 90)` in a call of its own, then ask `get_generation_status` until its state is `idle`. Leave the quality at Medium or High, because at Low the poses are only approximated.
+4. `get_target_errors` says how far the result is from each pose. `export_all_variations(section, "/Game/Anim/Proto/cross_punch_take", True)` makes one sequence per take. Export them to `.glb` and compare them with `scripts/kimodo.py best <folder> --clip clip.json`. Files like these are ranked, not repaired, so look at the wrists first.
 
 **To audit something in their project:** write the sequence out, then run `motion.py check` on the file.
 
