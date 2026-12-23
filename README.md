@@ -111,7 +111,7 @@ Tested:
 - The hand-over to Kimodo, both ways: a punch, a kick and a combo from `send`, four takes each. The takes came back 2 to 5 cm from the poses, and 11 of the 12 were clean after `best`. With 20 captured strikes as takes, the movement between the poses came out four times closer to the captured one than the clip alone.
 - `create`, `prompt` and `audit` in fresh Claude Code sessions, with version 1.2. The Llama version was followed by a small Claude model, not by Llama itself.
 
-Not tested yet: MetaHumans (they have the same bone names), a live Blender connection, making a move with the Kimodo inside Unreal 5.9, a real Llama model, a full `guide` conversation, and auditing from video. Try one simple clip first, and please open an issue if something breaks.
+Not tested yet: MetaHumans (they have the same bone names), a montage in a running game (the blends were filmed in Sequencer), a live Blender connection, making a move with the Kimodo inside Unreal 5.9, a real Llama model, a full `guide` conversation, and auditing from video. Try one simple clip first, and please open an issue if something breaks.
 
 Limits: one humanoid on a plain skeleton. No face, cloth or second character. The checks find faults, not dull poses, so watch every preview.
 
