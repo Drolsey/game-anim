@@ -25,7 +25,7 @@ Tell the user your reading in two or three lines before building: the feeling, t
 | Situation | Route |
 |---|---|
 | One humanoid, body motion (the usual case) | Build it here with `scripts/motion.py` |
-| The same, and Blender MCP or Unreal MCP tools are in this session | Build and check it here first, then follow `references/connections.md` to import it, put it on their character, add events and look at it there. Search for the tools if they are not listed yet |
+| The same, and Blender MCP or Unreal MCP tools are in this session | Build and check it here first, then follow `references/connections.md` to put it on their character, add events and look at it there. Search for the tools if they are not listed yet |
 | They want a Llama model in Unreal to do it | Set that up with `references/connections.md` |
 | User names Kimodo | Use the `kimodo` skill. For combat it starts from the key poses you build here |
 | They want movement like motion capture | Build it here first. Then say that Kimodo can fill in the movement between these poses (the `kimodo` skill), and what it needs on their side |
@@ -58,7 +58,7 @@ Show the preview: use `SendUserFile` with the `.gif` if you have it, otherwise l
 
 - What it does and how it reads, in one or two sentences.
 - A small table of phases with frames and ms, and the events with their times.
-- How to put it in their engine, only the steps they need (`references/unreal.md`), or what you already did there through the connection and read back.
+- How to put it in their engine, only the steps they need (`references/unreal.md`), or what you already did there through the connection and read back. A character with the bone names of Unreal's mannequins needs only the one line at the top of that page. Fill in every path (the script is `${CLAUDE_PLUGIN_ROOT}/scripts/to_unreal.py`).
 - What you assumed, as things they can change in a word ("say *faster wind-up* or *more lean*").
 - For an attack: the freeze on the hit, the camera shake, the sound and the reaction of the one who is hit happen in the game, not in the clip. Offer to help set those up, because they are half of the impact.
 - What this is: hand-keyed body motion on a plain skeleton, good for gameplay timing and as a base. Face and cloth are not in it, and it has not been tried in their game.

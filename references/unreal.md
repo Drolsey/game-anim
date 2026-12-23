@@ -1,15 +1,40 @@
 # Getting the animation into Unreal Engine 5
 
-Facts marked (docs) are from Epic's documentation for UE 5.8-5.9. The code has not been run against every engine version, so test it on one clip first.
+What is written here was tried in UE 5.9. Facts marked (docs) are from Epic's documentation only. Other engine versions can differ, so test one clip first.
 
-## Import and retarget
+## Onto a mannequin: one line
 
-1. Drag the `.glb` into the Content Browser, or import it through the connection ([connections.md](connections.md)). You get a skeletal mesh, a skeleton and an animation sequence.
-2. Bone names match the Unreal mannequin, but the rest pose is a T-pose and the joint axes differ. **Retarget it, do not assign the mannequin skeleton directly.** Right-click the sequence > Retarget Animations, with the imported mesh as source and your character as target. If it is off, build an IK Rig for each and an IK Retargeter, and match the T-pose to your character's rest pose there.
-3. Each hand has three bones per finger, `thumb_01_l` to `pinky_03_r`, named like the mannequin's. The mannequin's own `*_metacarpal_*` bones have no partner and stay at rest. Clips made before version 1.5 have a skeleton without fingers, so let a new clip bring its own skeleton instead of choosing an older one.
-4. `weapon_l` and `weapon_r` sit under the hands and turn with the grip. In the `.glb` their Z axis runs along the blade. Map them to your character's weapon bones, or use them to line up a socket.
-5. Unreal does not import `.bvh` files. For takes from Kimodo, `scripts/kimodo.py best` writes a `.glb` with these same bones.
-6. If the import looks wrong (one-frame clips and missing bones have been reported in some versions), go through Blender:
+Does the character have the bone names of Unreal's own mannequins (UEFN, Manny, Quinn, UE4, MetaHuman)? Then `scripts/to_unreal.py` writes the clip straight onto it. There is nothing to import or to retarget, and the wrists, fists and feet stay as you made them. Read back out of Unreal, every bone of 17 clips sat within 0.01 cm and 0.2 degrees of its place, on the UEFN, Manny and UE4 mannequins.
+
+1. Edit > Plugins: turn on *Python Editor Script Plugin*, and restart if Unreal asks for it.
+2. Type this into the console at the bottom of the editor, with full paths. For the path of the mesh, right-click the character's skeletal mesh > Copy Reference.
+
+```
+py "C:/game-anim/scripts/to_unreal.py" "C:/clips/cross_punch.glb" --mesh /Game/Characters/Hero/SKM_Hero --to /Game/Anim/Combat
+```
+
+3. Read the Output Log. It says what was written, how far the character moves, and `read back`: how far Unreal is from the clip. It also says why, if it did nothing.
+
+Several files, or `C:/clips/*.glb`, go in one line. `--prefix AS_` goes in front of the names. `--export C:/out` writes the result as a `.glb` too, for `motion.py check`.
+
+After a change, run the same line again. The sequence is written over, so its events and your montages stay. That only happens to sequences this script made itself: anything else of that name stays as it is, and the script says so.
+
+What you get:
+- An Animation Sequence on the character's own skeleton, with root motion switched on if the clip travels. Longer or shorter legs take longer or shorter steps, and the soles stay on the floor.
+- **The frame rate of the clip**, also if the project runs at another one.
+- **A weapon** belongs on the bone `weapon_r` (or `weapon_l`). The script puts that bone in the middle of the fist and turns it with the grip, so a sword tilts in the hand the way the clip has it. Attach the mesh there with location 0, if its pivot is in the middle of the grip. The blade runs along the Z axis of the bone, towards the thumb (on `weapon_l` that is minus Z). Manny, Quinn and the UE4 mannequin have no weapon bones. Give their `hand_r` a socket in the middle of the fist. The sword then keeps one angle in the hand.
+- **Palm bones** (`*_metacarpal_*`) and **twist bones** go along with the hand and the arm.
+
+## Any other skeleton: import and retarget
+
+1. Drag the `.glb` into the Content Browser, or import it through the connection ([connections.md](connections.md)). You get a skeletal mesh, a skeleton, a physics asset and the sequence, `<clip>_Anim`. The next clip can use the same skeleton: choose it in the import window. Clips made before version 1.5 have no fingers, so do not mix those with newer ones.
+2. The bone names match Unreal's mannequins, but the rest pose is a T-pose and the joint axes differ. **Retarget it, do not assign another skeleton directly.** Right-click the sequence > Retarget Animations, with the imported mesh as source and your character as target. Unreal 5.9 knows these bone names and sets up both sides by itself.
+3. If you build the IK Retargeter yourself, align the rest poses *chain to chain*. With *mesh to mesh*, or without aligning, the hands came out turned round.
+4. **Switch root motion on.** It is off after an import and after a retarget: tick Enable Root Motion in the sequence, or use the Python below.
+5. `weapon_l` and `weapon_r` sit under the hands and turn with the grip. In the imported clip the blade runs along their Y axis. Map them to your character's weapon bones, or use them to line up a socket.
+6. **Keep to the frame rate of the project, 30 as a rule.** Unreal plays a new sequence at that rate, whatever the file has. In 5.9 a clip of 60 fps lost every second frame in the import, and a sequence whose length does not fit the rate can crash the editor.
+7. Unreal does not import `.bvh` files. For takes from Kimodo, `scripts/kimodo.py best` writes a `.glb` with these same bones.
+8. If the import looks wrong (one-frame clips and missing bones have been reported in some versions), go through Blender:
 
 ```
 blender -b --python-expr "import bpy; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath='clip.glb'); bpy.ops.export_scene.fbx(filepath='clip.fbx', add_leaf_bones=False)"
@@ -17,14 +42,16 @@ blender -b --python-expr "import bpy; bpy.ops.wm.read_factory_settings(use_empty
 
 Unreal expects FBX 2020.2 (docs).
 
+What to expect: retargeted to the UEFN mannequin, the moves came out right, but the hands hung about 12 degrees further to the palm, joints sat up to 10 cm from where the direct way puts them, and the weapon bone was off by 22 to 44 degrees. So use the direct way where the bone names allow it.
+
 ## Look at the wrists again on your character
 
 A clip can leave here with good wrists and lose them on the way to another skeleton.
 
-1. **Measure the retargeted sequence.** Export it as `.glb` (next section). Run `python scripts/motion.py check file.glb -o out` on it and on the original `.glb`, and compare the two reports. The script knows the mannequin's bone names. If the new one has a fault that the original does not have, such as OVER-TURNED HAND, first match the two rest poses in the IK Retargeter, hands included. Compare the hand rows of the two sheets as well, because a hand that is only 40 degrees off passes every check.
+1. **Measure the sequence in Unreal.** Export it as `.glb` (next section). Run `python scripts/motion.py check file.glb -o out` on it and on the original `.glb`, and compare the two reports. The script knows the mannequin's bone names. Written straight onto the character, the wrist numbers come back within 3 degrees. After a retarget, up to 12 degrees more to the palm is normal, because mannequins rest with hands that hang down a little. A fault that the original does not have, such as OVER-TURNED HAND, means that the two rest poses do not match: align them in the IK Retargeter, hands included. Compare the hand rows of the two sheets as well, because a hand that is only 40 degrees off passes every check.
 2. **Twist bones** (`lowerarm_twist_01_l` and its kind) stay at rest in a normal retarget (docs). Clips from this set can live with that, because the forearm bone makes most of the turn itself. The wrist is left with 26 degrees at most in the examples, and 59 in the shove. On the mesh of the UEFN mannequin the skin at the base of the hand then keeps 95% of its area (measured outside Unreal).
 3. **Motion capture** can leave the whole turn to the hand bone, up to 130 degrees, and then the base of the hand is squeezed. Soft skin shows it sooner than a mannequin. There are two cures. Use one of them, not both:
-   - Unreal 5.9 has a retarget op for it, **Twist Chains**, in the experimental plugin `RelativeIKOp`. Put it after FK Chains in the IK Retargeter. It finds the twist bones by name and spreads the turn over them (docs, not tried yet).
+   - Unreal 5.9 has a retarget op for it, **Twist Chains**, in the experimental plugin `RelativeIKOp`. Put it after FK Chains in the IK Retargeter. It finds the twist bones by name and spreads the turn over them (docs, not tried). It needs a mesh whose forearm hangs on its twist bones. On the UEFN mannequin nearly all of that skin hangs on `lowerarm` itself, so there it has little to work with (measured).
    - Epic's Manny does it while the game runs, with the post-process Animation Blueprint `ABP_Manny_PostProcess` ([forum](https://forums.unrealengine.com/t/manny-twist-bones-how/1906562)). Check what your own character has. In the UEFN mannequin's we found nothing for twist (5.9).
 
 ## Getting a clip out, to audit it
@@ -36,19 +63,71 @@ A clip can leave here with good wrists and lose them on the way to another skele
 blender -b --python-expr "import bpy; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filepath='clip.fbx'); bpy.ops.export_scene.gltf(filepath='clip.glb', export_format='GLB')"
 ```
 
-## Events and root motion from Python
+## Events, a montage and a retarget from Python
 
-Run in the editor. The function names are from Epic's Python API (docs). Times are in seconds: frame / fps.
+For the console (`py "C:/file.py"`) or for a connected model. All three have been run in 5.9. Put in your own paths.
+
+**A hit window.** Times are in seconds: frame / fps. This is the window of the cross, frames 7 to 10.
 
 ```python
 import unreal
 lib = unreal.AnimationLibrary
-seq = unreal.load_asset("/Game/Anim/greatsword_heavy")
-lib.set_root_motion_enabled(seq, True)
-lib.add_animation_notify_track(seq, "Combat")
-hit = unreal.load_class(None, "/Game/Anim/ANS_HitWindow.ANS_HitWindow_C")   # your AnimNotifyState blueprint
-lib.add_animation_notify_state_event(seq, "Combat", 14 / 30, 3 / 30, hit)   # start, duration
+seq = unreal.load_asset("/Game/Anim/Combat/cross_punch")
+window = unreal.load_class(None, "/Game/Anim/ANS_HitWindow.ANS_HitWindow_C")  # a Blueprint of yours, made from Anim Notify State
+track = "HitWindow"  # a track of its own, so that a second run replaces the event
+if track in [str(name) for name in lib.get_animation_notify_track_names(seq)]:
+    lib.remove_animation_notify_events_by_track(seq, track)
+else:
+    lib.add_animation_notify_track(seq, track)
+lib.add_animation_notify_state_event(seq, track, 7 / 30, 3 / 30, window)  # start, duration
 unreal.EditorAssetLibrary.save_loaded_asset(seq)
+[[lib.get_anim_notify_event_trigger_time(e), lib.get_anim_notify_event_duration(e)] for e in lib.get_animation_notify_events(seq)]
+```
+
+**A montage.** Unreal gives a new one 0.25 s of blend on both ends, which hides the wind-up of a fast attack.
+
+```python
+import unreal
+folder, name = "/Game/Anim/Combat", "AM_cross_punch"
+seq = unreal.load_asset(folder + "/cross_punch")
+if unreal.EditorAssetLibrary.does_asset_exist(f"{folder}/{name}"):
+    montage = unreal.load_asset(f"{folder}/{name}")
+else:
+    factory = unreal.AnimMontageFactory()
+    factory.set_editor_property("target_skeleton", seq.get_editor_property("skeleton"))
+    factory.set_editor_property("source_animation", seq)
+    montage = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, folder, unreal.AnimMontage, factory)
+for end, seconds in (("blend_in", 0.08), ("blend_out", 0.2)):
+    blend = montage.get_editor_property(end)
+    blend.set_editor_property("blend_time", seconds)
+    montage.set_editor_property(end, blend)
+unreal.EditorAssetLibrary.save_loaded_asset(montage)
+montage.get_play_length()
+```
+
+**A retarget** of an imported clip, for a character with other bone names. It does what the *Retarget Animations* window does, then switches root motion on.
+
+```python
+import unreal
+clip = "/Game/Anim/Proto/jab/SkeletalMeshes/SK_jab"
+hero = "/Game/Characters/Hero/SKM_Hero"
+folder = "/Game/Anim/Retarget"
+tools, assets = unreal.AssetToolsHelpers.get_asset_tools(), unreal.EditorAssetLibrary
+
+def asset(name, kind, factory):
+    path = f"{folder}/{name}"
+    return unreal.load_asset(path) if assets.does_asset_exist(path) else tools.create_asset(name, folder, kind, factory)
+
+source, target = unreal.load_asset(clip), unreal.load_asset(hero)
+rigs = [asset(name, unreal.IKRigDefinition, unreal.IKRigDefinitionFactory()) for name in ("IK_clip", "IK_hero")]
+way = asset("RTG_clip_hero", unreal.IKRetargeter, unreal.IKRetargetFactory())
+batch = unreal.IKRetargetBatchOperation
+batch.auto_generate_retarget_assets(source, target, rigs[0], rigs[1], way)
+made = batch.duplicate_and_retarget([assets.find_asset_data(clip + "_Anim")], source, target, way, suffix="_hero", target_path=folder)
+seq = unreal.load_asset(str(made[0].package_name))
+unreal.AnimationLibrary.set_root_motion_enabled(seq, True)
+assets.save_directory(folder)
+[seq.get_path_name(), unreal.AnimationLibrary.get_sequence_length(seq)]
 ```
 
 ## Choices that decide how it feels in the game

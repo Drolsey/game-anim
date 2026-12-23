@@ -51,28 +51,51 @@ Safety: this runs any Python on the user's machine. Have them save the `.blend` 
 
 ## Unreal Engine 5.9
 
-Epic ships its own server, the **Unreal MCP** plugin (`ModelContextProtocol`). Epic marks it Experimental.
+Epic ships its own server, the **Unreal MCP** plugin (`ModelContextProtocol`). Epic marks it Experimental. What is written here was run through it in 5.9.0.
 
-**Connect (once).** Edit > Plugins: enable *Unreal MCP*, *Python Editor Script Plugin* and *All Toolsets*, then restart. The server runs at `http://127.0.0.1:8000/mcp`. In the editor console, `ModelContextProtocol.GenerateClientConfig ClaudeCode` writes the `.mcp.json`. Start Claude Code from that folder. If it does not answer, run `ModelContextProtocol.StartServer`.
+**Connect (once).** Edit > Plugins: enable *Unreal MCP*, *Python Editor Script Plugin* and *All Toolsets*, then restart. The server starts with the editor, at `http://127.0.0.1:8000/mcp`. In the editor console, `ModelContextProtocol.GenerateClientConfig ClaudeCode` writes a `.mcp.json` into the project folder. Start Claude Code from there.
 
-**How its tools work.** You see four: `list_toolsets`, `describe_toolsets`, `describe_tools`, `call_tool`. Find a tool, read its arguments, then call it. Epic's pages name no animation toolset, so use these two:
+- No answer? The Output Log should say `Starting MCP server on port`. If it does not, run `ModelContextProtocol.StartServer`.
+- Two editors need two ports. Start the second one with `-ModelContextProtocolPort=8001`.
+
+**How its tools work.** You see four: `list_toolsets`, `describe_toolsets`, `describe_tools`, `call_tool`. Find a tool, read its arguments, then call it. The list is long. For a clip you need these two:
 
 | Job | Tool | Arguments |
 |---|---|---|
-| Import the clip | `EditorToolset.SkeletalMeshToolset.ImportFile` | `{"folderPath": "/Game/Anim/Proto", "assetName": "SK_greatsword_heavy", "sourceFile": "C:/path/clip.glb", "bReplaceExisting": false, "bSave": true}` |
-| Everything else | `editor_toolset.toolsets.python_scripting.PythonScriptingTools.execute_python` | `{"script": {"content": "<python>"}}` |
+| Nearly everything | `editor_toolset.toolsets.python_scripting.PythonScriptingTools.execute_python` | `{"script": {"content": "<python>"}}` |
+| Import a clip, for a character with other bone names | `EditorToolset.SkeletalMeshToolset.ImportFile` | `{"folderPath": "/Game/Anim/Proto", "assetName": "SK_jab", "sourceFile": "C:/clips/jab.glb", "bReplaceExisting": false, "bSave": true}` |
 
-(Names from Epic, argument shapes from a community project that tested 5.9. Confirm with `describe_tools`.)
-
-**Rules for `execute_python`:** imports at the top only, no `import *`. The value of the **last line** is what comes back; `print` goes to the log. Use `search_symbols` and `get_symbol` to check an Unreal function exists before calling it. Calls longer than about 2 minutes can time out in Claude Code.
+**Rules for `execute_python`**
+- Imports at the top only. One inside a function is refused.
+- The value of the last line is what comes back. `print` only goes to the log.
+- Look whether an asset exists before you create it. For a name that is taken, Unreal can ask in a window, and the call then waits until somebody answers.
+- Calls longer than about 2 minutes can time out in Claude Code.
 
 **Steps**
-1. Build the `.glb`. Import it with the tool above.
-2. List the folder and confirm there is a skeletal mesh, a skeleton and an animation sequence of the right length. `unreal.AnimationLibrary.get_sequence_length(seq)` should equal frames / fps. One frame long means the import failed: use the FBX route in [unreal.md](unreal.md).
-3. Retarget to the user's character. If scripting it is not clearly available, tell the user the two clicks instead (right-click the sequence > Retarget Animations). Then [look at the wrists again](unreal.md#look-at-the-wrists-again-on-your-character).
-4. Add root motion and events with the Python in [unreal.md](unreal.md), **on the retargeted sequence**. Then read them back.
-5. Offer the montage, notify states and Blueprint hook-up. Show them before changing an existing Blueprint.
-6. Capture the viewport if a capture tool is listed. Otherwise ask the user how it looks.
+1. Build the `.glb` and fix what the report names.
+2. Find the character's skeletal mesh, if the user did not give its path:
+
+```python
+import unreal
+registry = unreal.AssetRegistryHelpers.get_asset_registry()
+meshes = registry.get_assets_by_class(unreal.TopLevelAssetPath("/Script/Engine", "SkeletalMesh"))
+[str(mesh.package_name) for mesh in meshes if str(mesh.package_name).startswith("/Game/")]
+```
+
+3. **Put the clip on it.** With the bone names of Unreal's mannequins this is the whole job, root motion included. The first path is the `scripts` folder of this plugin:
+
+```python
+import sys
+sys.path.append("C:/game-anim/scripts")
+import to_unreal
+to_unreal.report(["C:/clips/cross_punch.glb", "--mesh", "/Game/Characters/Hero/SKM_Hero", "--to", "/Game/Anim/Combat"])
+```
+
+   The answer says what was written, how far the character moves, and `read back`: how far Unreal is from the clip. `NOT DONE` comes with the reason. If the reason is a missing bone, go to step 4, otherwise to step 5.
+4. **Another skeleton:** import the clip with `ImportFile`. The mesh, its skeleton and the sequence, `SK_jab_Anim`, land in `/Game/Anim/Proto/jab/SkeletalMeshes/`. `unreal.AnimationLibrary.get_sequence_length(seq)` should equal frames / fps. One frame long means the import failed: use the FBX route in [unreal.md](unreal.md#any-other-skeleton-import-and-retarget). Then retarget it with the [Python there](unreal.md#events-a-montage-and-a-retarget-from-python), and [look at the wrists again](unreal.md#look-at-the-wrists-again-on-your-character).
+5. Add the hit window and the montage, with the same page. Read them back.
+6. Offer the Blueprint hook-up. Show it before changing an existing Blueprint.
+7. Capture the viewport if a capture tool is listed. Otherwise ask the user how it looks.
 
 ### Kimodo inside Unreal
 
@@ -88,7 +111,17 @@ Everything is on `unreal.get_editor_subsystem(unreal.AnimGenOfflineScriptingSubs
 4. `set_pose_generator_properties` with up to 8 variations, `generate_animations_async`, then `get_generation_status`. `get_target_errors` says how far the result is from each pose.
 5. `export_all_variations` makes one sequence per take. Export them to `.glb` and compare them with `scripts/kimodo.py best <folder> --clip clip.json`. Files like these are ranked, not repaired, so look at the wrists first.
 
-**To audit something in their project:** export the sequence to `.glb` (right-click > Asset Actions > Export, or `unreal.GLTFExporter` from Python after checking its symbol), run `motion.py check`, and read the notifies and root motion flags through Python.
+**To audit something in their project:** write the sequence out, then run `motion.py check` on the file.
+
+```python
+import sys
+import unreal
+sys.path.append("C:/game-anim/scripts")
+import to_unreal
+to_unreal.write_glb(unreal.load_asset("/Game/Path/Sequence"), "C:/clips/out/sequence.glb")
+```
+
+`True` means the file is there. This works for every sequence, whoever made it. Read its events and root motion as well: `unreal.AnimationLibrary.get_animation_notify_events(seq)` and `is_root_motion_enabled(seq)`.
 
 ## A Llama model connected to Unreal 5.9
 
@@ -97,6 +130,7 @@ Llama cannot load Claude skills, but Unreal 5.9 has its own skill folder that an
 **Install it** when the user asks, or gives their Unreal project folder. Create `<Project>/Skills/game-anim/` and copy in:
 - `llama/SKILL.md`
 - `scripts/motion.py`
+- `scripts/to_unreal.py`
 - the folder `references/examples/`
 
 **Connect the model.** Llama needs a program between it and Unreal that can call tools *and* run a terminal command, such as OpenCode, Cline or Kilo Code, pointed at `http://127.0.0.1:8000/mcp` (Streamable HTTP).

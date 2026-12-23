@@ -5,7 +5,7 @@ description: Create, plan, improve or audit a character animation for this Unrea
 
 # Game animation
 
-You build animations by writing key poses in a JSON file. The script `motion.py` in this folder turns the file into a `.glb` and measures it. Then you import the `.glb` into Unreal.
+You build animations by writing key poses in a JSON file. The script `motion.py` in this folder turns the file into a `.glb` and measures it. Then `to_unreal.py` puts the `.glb` on the user's character in Unreal.
 
 ## Rules
 
@@ -154,24 +154,48 @@ It needs Python with numpy and Pillow. If you have no terminal tool, give the us
 
 Then ask the user to open the `.gif` in `out` and say if it looks right.
 
-**Step 5. Import it.** Find the tool named `ImportFile` in the skeletal mesh toolset. Read its arguments, then call it with the full path of the `.glb`, folder `/Game/Anim/Proto`, and replace set to false.
+**Step 5. Put it on the character.** You need the path of the character's skeletal mesh, such as `/Game/Characters/Hero/SKM_Hero`. Ask for it if you do not know it. Then use the `execute_python` tool. Change the four paths:
 
-**Step 6. Add root motion and events.** Use the `execute_python` tool. Change the names and numbers:
+```python
+import sys
+sys.path.append("C:/PROJECT/Skills/game-anim")
+import to_unreal
+to_unreal.report(["C:/PROJECT/Skills/game-anim/out/NAME.glb", "--mesh", "/Game/PATH/SKM_HERO", "--to", "/Game/Anim/Proto"])
+```
+
+Read the answer:
+
+| The answer says | Do |
+|---|---|
+| `WROTE` and `read back` | It worked, root motion included. Go to step 6 |
+| `NOT DONE` and `has no bone` | Do step 5b |
+| `NOT DONE` and something else | Do what it says, then run it once more |
+
+**Step 5b. Only for a character with other bones.** Find the tool named `ImportFile` in the skeletal mesh toolset. Read its arguments, then call it with the full path of the `.glb`, folder `/Game/Anim/Proto`, and replace set to false. Then tell the user: "Right-click the new sequence, choose Retarget Animations, pick your character, and send me the path of the result." Wait for that path. Use it in step 6, and tick Enable Root Motion with this:
+
+```python
+import unreal
+seq = unreal.load_asset("/Game/PATH/NAME")
+unreal.AnimationLibrary.set_root_motion_enabled(seq, True)
+unreal.EditorAssetLibrary.save_loaded_asset(seq)
+```
+
+**Step 6. Add the hit window.** Only for an attack. The window is a Blueprint of the user, made from Anim Notify State. Ask for its path. Skip this step if there is none. Change the names and the numbers:
 
 ```python
 import unreal
 lib = unreal.AnimationLibrary
 seq = unreal.load_asset("/Game/Anim/Proto/NAME")
-lib.set_root_motion_enabled(seq, True)
-lib.add_animation_notify_track(seq, "Combat")
-lib.add_animation_notify_state_event(seq, "Combat", 14 / 30, 3 / 30, unreal.load_class(None, "/Game/PATH/ANS_HitWindow.ANS_HitWindow_C"))
+window = unreal.load_class(None, "/Game/PATH/ANS_HitWindow.ANS_HitWindow_C")
+lib.add_animation_notify_track(seq, "HitWindow")
+lib.add_animation_notify_state_event(seq, "HitWindow", 7 / 30, 3 / 30, window)
 unreal.EditorAssetLibrary.save_loaded_asset(seq)
-lib.get_sequence_length(seq)
+[[lib.get_anim_notify_event_trigger_time(e), lib.get_anim_notify_event_duration(e)] for e in lib.get_animation_notify_events(seq)]
 ```
 
-Put imports at the top. The last line is the value you get back: it must equal frames / 30. The hit window class belongs to the user's project, so ask for its path. Leave that line out if there is none.
+`7 / 30` is `hit_start` / 30. `3 / 30` is (`hit_end` - `hit_start`) / 30. The last line is what you get back: one pair of these two numbers. Run it only once, because a second run adds a second window.
 
-**Step 7. Report.** List: the files made, the frames of each phase, the event times, what you assumed, and what you did not check. Tell the user to right-click the sequence and choose Retarget Animations to put it on their character.
+**Step 7. Report.** List: the files made, the frames of each phase, the event times, what you assumed, and what you did not check.
 
 ## GUIDE
 

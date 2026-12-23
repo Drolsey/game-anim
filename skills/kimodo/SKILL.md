@@ -56,7 +56,7 @@ For both ways:
 - Keep `--bvh --bvh_standard_tpose`: the next step needs them. BVH works with the SOMA models only.
 - With several takes the files land in a folder named after `--output`.
 - Under about 17 GB of video memory, run `$env:TEXT_ENCODER_DEVICE = "cpu"` first (bash: `export TEXT_ENCODER_DEVICE=cpu`). It then needs under 3 GB.
-- First-time setup, only if they ask: a Python 3.10+ environment, PyTorch, then `pip install git+https://github.com/nv-tlabs/kimodo.git`. The text encoder is a gated model, so they must accept the Llama 3 8B Instruct terms on Hugging Face and log in with `hf auth login` themselves. It was developed on Linux; NVIDIA suggests Docker on Windows.
+- First-time setup, only if they ask: a Python 3.10+ environment, PyTorch, then `pip install git+https://github.com/nv-tlabs/kimodo.git`. The text encoder is a gated model, so they must accept the Llama 3 8B Instruct terms on Hugging Face and log in with `hf auth login` themselves. It was developed on Linux, and NVIDIA suggests Docker on Windows. It has also run on Windows without Docker.
 
 ## 3. Finish the takes
 
@@ -84,6 +84,6 @@ Unreal 5.9 can also run Kimodo itself, inside Sequencer. That part is experiment
 
 ## Hand over
 
-Say what was checked and what was not. Kimodo has run pose files with this layout, and kept those poses to a tenth of a millimetre. A folder from `send` itself has not been run yet. If Kimodo refuses it, ask for the message.
+Say what was checked and what was not. Kimodo has run folders from `send` for a punch, a kick and a combo, four takes each. The takes came back 2 to 5 cm from the poses, and 11 of the 12 were clean after `best`. If Kimodo refuses a folder, ask for the message.
 
 Licences differ by model: SOMA and G1 models use the NVIDIA Open Model licence, SMPL-X an R&D one. Tell them to read the page of the model they ship with.

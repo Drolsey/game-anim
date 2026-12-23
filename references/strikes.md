@@ -71,6 +71,7 @@ While nobody attacks, the game plays a fight stance such as [stance.json](exampl
 The strike now starts in exactly that pose and comes back to it. Change the stance later, build again, and every strike follows. This works for kicks, combos and weapons too.
 
 - **The hit stays as it is,** and so does the load. The front foot still lands where you put it. From a shorter stance it steps further, and the body ends up further on: with this stance the jab travels 62 cm instead of 46.
+- **Does your game have its own stance? Then make the stance file match it, the feet first.** Every centimetre between the feet of the two is a centimetre of slide in each blend. The numbers in a clip are centimetres on the skeleton of this set, whose legs are 87 cm long from hip to ankle. Measure the same legs on your character in Unreal, and scale what you measure there by 87 / that length. For the UEFN mannequin that is times 1.07.
 - The stance needs the same foot in front, and the same weapon. If it has no weapon, the arm with the weapon keeps its own pose.
 - A clip that does not come back to its guard, such as the first half of a combo in two files, only starts in the stance.
 - A stance that is much wider or lower can pull the back foot out of reach at the hit. The builder says so. Lift that foot earlier or bring its spot forward.
