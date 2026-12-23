@@ -54,11 +54,11 @@ Every strike below stands on the same step, give or take a few cm, so you can sw
 | Hips | 0 | 8 | 28 | 44 | 50 | 50 | 46 |
 | Front foot | 40, leaves at 3 | | 80, up 4, toes up 14 | 86, flat | 86 | 86 | 86 |
 | Back foot | -34 | heel up 20 | -30, up 3, heel 48 | -14, up 5, heel 56 | 0, up 4, heel 44 | 12, down, heel 26 | 12 |
-| `root` | 0, to frame 2 | | | | 44 | | 46 |
+| `root` | 0, to frame 2 | | | | 44 | | 46, from frame 17 |
 
 **In place:** take out every foot and `root` key after frame 0. Move the hips to -2, 8, 14, 17, 15 and back to 0 on those frames, and let the back foot pivot on its toes (heel up 20, 44, 54, 50, 34, then 12). A jab, a cross and a body shot need nothing else. In the others, clear what the checker reports. The hips often want to be a few cm lower.
 
-End on the first pose, with one travel added to the hips, both feet and `root`. Then any strike with the same guard can follow any other.
+End on the first pose, with one travel added to the hips, both feet and `root`. Then any strike with the same guard can follow any other. `root` waits for the first 2 frames and is on its last place 8 frames before the end, because feet that stand slide with it while the game blends.
 
 ## From the stance and back
 
@@ -70,7 +70,8 @@ While nobody attacks, the game plays a fight stance such as [stance.json](exampl
 
 The strike now starts in exactly that pose and comes back to it. Change the stance later, build again, and every strike follows. This works for kicks, combos and weapons too.
 
-- **The hit stays as it is,** and so does the load. The front foot still lands where you put it. From a shorter stance it steps further, and the body ends up further on: with this stance the jab travels 60 cm instead of 46.
+- **The hit stays as it is,** and so does the load. The front foot still lands where you put it. From a shorter stance it steps further, and the body ends up further on: with this stance the jab travels 62 cm instead of 46.
+- **Does your game have its own stance? Then make the stance file match it, the feet first.** Every centimetre between the feet of the two is a centimetre of slide in each blend. The numbers in a clip are centimetres on the skeleton of this set, whose legs are 87 cm long from hip to ankle. Measure the same legs on your character in Unreal, and scale what you measure there by 87 / that length. For the UEFN mannequin that is times 1.07.
 - The stance needs the same foot in front, and the same weapon. If it has no weapon, the arm with the weapon keeps its own pose.
 - A clip that does not come back to its guard, such as the first half of a combo in two files, only starts in the stance.
 - A stance that is much wider or lower can pull the back foot out of reach at the hit. The builder says so. Lift that foot earlier or bring its spot forward.
@@ -139,5 +140,6 @@ The clip carries the body. The other half of an impact happens in the game, on t
 | EVERYTHING AT ONCE | The same. Let the hips set off while the arm is still going back |
 | LEVEL SHOULDERS | Leave `tilt` out of `chest_rot`, or let one shoulder drop in the load and the other at the hit |
 | ARM ONLY | Change everything it names. Two of them together make a statue with a moving arm |
+| ROOT DRAGS THE FEET | Key `root` on the frame it names too, at the same place as on the first or the last frame |
 
 SOFT HIT needs a `hit_start` event. A spell, a throw or a slow push may be soft on purpose: then say so.

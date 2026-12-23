@@ -80,26 +80,38 @@ Try it:
 /game-anim:create a heavy greatsword slash for my player, third person, UE5
 ```
 
+## Onto your Unreal character
+
+Does your character have the bone names of Unreal's own mannequins (UEFN, Manny, Quinn, UE4, MetaHuman)? Then one line in the Unreal console puts a clip straight onto it, wrists, fists and planted feet as you made them, with root motion on:
+
+```
+py "C:/game-anim/scripts/to_unreal.py" "C:/clips/cross_punch.glb" --mesh /Game/Characters/Hero/SKM_Hero --to /Game/Anim/Combat
+```
+
+No import, no IK Rig, no Retargeter. Run it again after a change and the sequence is updated. For every other skeleton, import the `.glb` and retarget it. Both ways are in [references/unreal.md](references/unreal.md).
+
 ## Unreal, Blender and Llama
 
 - **Unreal Engine 5.9 and Blender:** connect their MCP server and use the same commands. Set-up is in [references/connections.md](references/connections.md).
-- **Llama connected to Unreal 5.9:** create `<Project>/Skills/game-anim/` and copy in `llama/SKILL.md`, `scripts/motion.py` and the folder `references/examples/`.
+- **Llama connected to Unreal 5.9:** create `<Project>/Skills/game-anim/` and copy in `llama/SKILL.md`, `scripts/motion.py`, `scripts/to_unreal.py` and the folder `references/examples/`.
 - **Any other engine:** import the `.glb`.
 
 ## What has and has not been tested
 
 Tested:
 
+- In Unreal 5.9, on the UEFN, Manny, Quinn and UE4 mannequins: all 23 examples, put on with `to_unreal.py`. Read back out of Unreal, every bone sat within 0.2 cm and 0.2 degrees of its place, on every frame. Importing and retargeting works too, but is less exact: hands up to 12 degrees and joints up to 10 cm off.
+- The live connection to Unreal 5.9: every code example of the guides, sent exactly as it stands there. Key poses handed to the Kimodo inside Unreal come back out of it exactly. Unreal also finds the Llama version and lists it as a skill of the project.
 - Building and measuring clips. The `.glb` files pass the Khronos validator, and in Blender 5.3 every bone lands where the script put it.
 - The joint and hit checks: 20 motion-captured strikes pass all of them, and each fault is noticed when it is put into a good clip. Of 33 captured kicks, 31 pass the kick checks. The other two are a jumping knee and a flying twist.
 - The eleven strikes, the five kicks, both combos, the loops, the hand poses and the poses in the joint guide, on a mannequin.
 - What the body does by itself: strikes rebuilt from a few of their own poses came closer to the captured ones than with version 1.4.
 - 43 real Kimodo takes. Of the 26 from prompts, 7 had a broken or spinning wrist. So had all 17 from key poses, because those poses came from version 1.2 and were broken themselves, and Kimodo copies a pose exactly. Every wrist and ankle came out clean. Slides that are left are reported.
 - 14 of those takes together with the clip they were made for. The eight slashes came out without slides, pops or broken joints. The six dashes kept the broken ankles of their clip, so `send` now warns about those.
-- The hand-over to Kimodo. Its layout is that of pose files Kimodo has run, and those poses came back to a tenth of a millimetre. With 20 captured strikes as takes, the movement between the poses came out four times closer to the captured one than the clip alone.
+- The hand-over to Kimodo, both ways: a punch, a kick and a combo from `send`, four takes each. The takes came back 2 to 5 cm from the poses, and 11 of the 12 were clean after `best`. With 20 captured strikes as takes, the movement between the poses came out four times closer to the captured one than the clip alone.
 - `create`, `prompt` and `audit` in fresh Claude Code sessions, with version 1.2. The Llama version was followed by a small Claude model, not by Llama itself.
 
-Not tested yet: importing and retargeting in Unreal, a live Unreal or Blender connection, running Kimodo with a folder from `send`, Kimodo inside Unreal 5.9, a real Llama model, a full `guide` conversation, and auditing from video. Try one simple clip first, and please open an issue if something breaks.
+Not tested yet: MetaHumans (they have the same bone names), a montage in a running game (the blends were filmed in Sequencer), a live Blender connection, making a move with the Kimodo inside Unreal 5.9, a real Llama model, a full `guide` conversation, and auditing from video. Try one simple clip first, and please open an issue if something breaks.
 
 Limits: one humanoid on a plain skeleton. No face, cloth or second character. The checks find faults, not dull poses, so watch every preview.
 
@@ -113,7 +125,7 @@ python scripts/kimodo.py best jab_takes --clip references/examples/jab.json --se
 python scripts/motion.py selftest
 ```
 
-The file format is in [references/clip-format.md](references/clip-format.md). Older clips still build. Since 1.3 their arms look more natural, and a hand or blade out of human reach is reported. Since 1.4 their arms speed up into a hit, and a soft hit is reported. Since 1.5 the skeleton has fingers, shoulders and hips tip unless you give a `tilt`, and nothing stops dead. Since 1.6 a foot can hang in the air (`ankle_l`, `ankle_r`), and kicks are checked. The timing figures and their sources are in [references/playbook.md](references/playbook.md).
+The file format is in [references/clip-format.md](references/clip-format.md). Older clips still build. Since 1.3 their arms look more natural, and a hand or blade out of human reach is reported. Since 1.4 their arms speed up into a hit, and a soft hit is reported. Since 1.5 the skeleton has fingers, shoulders and hips tip unless you give a `tilt`, and nothing stops dead. Since 1.6 a foot can hang in the air (`ankle_l`, `ankle_r`), and kicks are checked. Since 1.8 a root that drags the standing feet along is reported. The timing figures and their sources are in [references/playbook.md](references/playbook.md).
 
 ## License
 

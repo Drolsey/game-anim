@@ -279,7 +279,12 @@ def finish(X, D, clip, chans=None, own=None, frames=None):
             W[:, j] = pull(W0[:, j], W[:, j])
         W[:, 0], P[:, 0] = W0[:, 0], P0[:, 0]
     else:                                             # the root follows the hips over the ground, without their sway
-        W[:, 0], P[:, 0] = np.eye(3), soften(at["pelvis"] * [1, 0, 1], 3000, keep=[0, n])
+        ground, keep, balls = at["pelvis"] * [1, 0, 1], [0, n], [at[f"foot_{s}"] + turn[f"foot_{s}"] @ OURS[f"ball_{s}"] for s in "lr"]
+        for a, z, end in ((0, round(.1 * fps), 0), (n - round(.2 * fps), n, n)):      # it waits while both feet stand there, or they slide when the game blends
+            if n > fps / 2 and all(ball[a:z + 1, 1].max() < .06 and norm((ball[a:z + 1] - ball[end]) * [1, 0, 1]).max() < .02 for ball in balls):
+                ground[a:z + 1] = ground[end]
+                keep += range(a, z + 1)
+        W[:, 0], P[:, 0] = np.eye(3), soften(ground, 3000, keep=keep, hold=1e6)
     for b, v in turn.items():
         W[:, ix[b]] = v
     P[:, 1] = at["pelvis"]
@@ -599,6 +604,11 @@ def selftest():
         assert (palm * was).sum(1).min() > np.cos(np.radians(45)), "the palm must not follow a broken wrist"
         short, _ = quiet(best, [tmp / "broken.bvh"], None, tmp / "clean", first=20, last=50)
         assert short[0]["data"][4] == 30, "--first and --last cut the take"
+
+        # the root waits while both feet stand at the end, also when the hips are still on their way
+        take("jab", tmp / "calm.bvh")
+        P = quiet(best, [tmp / "calm.bvh"], None, tmp / "calm", last=LEAD + 20)[0][0]["P"][-7:] * [1, 0, 1]
+        assert apart(P[:, 1], P[-1, 1]).max() > 1.5 and apart(P[:, 0], P[-1, 0]).max() < .5, (apart(P[:, 1], P[-1, 1]).max(), apart(P[:, 0], P[-1, 0]).max())
 
         # what cannot work is refused
         assert "loop" in refused(send, folder / "walk.json", "A person walks.", tmp / "no")

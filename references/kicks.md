@@ -48,7 +48,7 @@ Frames are at 30 fps and for the [roundhouse](examples/roundhouse.json). The oth
 - **Lean away with `chest_rot`.** In a side or spinning kick the chest faces away from the target, so there `lean` forward is away from it: 40-48.
 - **Swing the arms.** The hand on the kicking side goes down and back as the leg goes out, about 100 cm. The other one stays up at the chin.
 - **Keep the eyes on the target.** `head_rot` stays near `turn` 0 while everything under it turns. In a spin, the head whips round first and arrives before the body.
-- **`root` follows the standing foot,** not the hips, so it is 44-56 cm forward at the hit and comes back to where the guard ends.
+- **`root` follows the standing foot,** not the hips, so it is 44-56 cm forward at the hit, and back where the guard ends 8 frames before the last one.
 
 ## The foot in the air
 

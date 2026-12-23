@@ -56,7 +56,7 @@ For both ways:
 - Keep `--bvh --bvh_standard_tpose`: the next step needs them. BVH works with the SOMA models only.
 - With several takes the files land in a folder named after `--output`.
 - Under about 17 GB of video memory, run `$env:TEXT_ENCODER_DEVICE = "cpu"` first (bash: `export TEXT_ENCODER_DEVICE=cpu`). It then needs under 3 GB.
-- First-time setup, only if they ask: a Python 3.10+ environment, PyTorch, then `pip install git+https://github.com/nv-tlabs/kimodo.git`. The text encoder is a gated model, so they must accept the Llama 3 8B Instruct terms on Hugging Face and log in with `hf auth login` themselves. It was developed on Linux; NVIDIA suggests Docker on Windows.
+- First-time setup, only if they ask: a Python 3.10+ environment, PyTorch, then `pip install git+https://github.com/nv-tlabs/kimodo.git`. The text encoder is a gated model, so they must accept the Llama 3 8B Instruct terms on Hugging Face and log in with `hf auth login` themselves. It was developed on Linux, and NVIDIA suggests Docker on Windows. It has also run on Windows without Docker.
 
 ## 3. Finish the takes
 
@@ -70,7 +70,7 @@ Leave `--clip` and `--sent` out for takes from a prompt. Every take is put on th
 
 - **FOOT SLIDE, POP** that are left are in the take itself. Use another take, or a new seed.
 - **With a clip:** a SOFT HIT or a weak pose is yours, so fix it in the clip and run `best` again. The same goes for timing: move the keys, and the takes stretch along ("a longer wind-up" does not need Kimodo again). It is the number of poses that has to stay the same. The list says how far each take was off before it was pulled to them. Past about 30 cm, make new takes.
-- **Without a clip:** the root follows the hips over the ground and does not turn. `--first 32 --last 80` cuts the part you want, and `--hands fist` (or `grip`, `open` and the others) poses the fingers. **possible hits** lists where a hand speeds up. Match each to a strike on the sheet, because a wind-up can also be fast. Set the hit window about one frame either side, 50 ms or more.
+- **Without a clip:** the root follows the hips over the ground, waits where both feet stand at the start or the end, and does not turn. `--first 32 --last 80` cuts the part you want, and `--hands fist` (or `grip`, `open` and the others) poses the fingers. **possible hits** lists where a hand speeds up. Match each to a strike on the sheet, because a wind-up can also be fast. Set the hit window about one frame either side, 50 ms or more.
 
 To see a take as Kimodo made it, use `scripts/motion.py check take.bvh`. ROOT LEFT BEHIND is normal there. Of 26 real takes from prompts, 7 had a BROKEN WRIST or a SPINNING HAND. `best` repaired all of them.
 
@@ -84,6 +84,6 @@ Unreal 5.9 can also run Kimodo itself, inside Sequencer. That part is experiment
 
 ## Hand over
 
-Say what was checked and what was not. Kimodo has run pose files with this layout, and kept those poses to a tenth of a millimetre. A folder from `send` itself has not been run yet. If Kimodo refuses it, ask for the message.
+Say what was checked and what was not. Kimodo has run folders from `send` for a punch, a kick and a combo, four takes each. The takes came back 2 to 5 cm from the poses, and 11 of the 12 were clean after `best`. If Kimodo refuses a folder, ask for the message.
 
 Licences differ by model: SOMA and G1 models use the NVIDIA Open Model licence, SMPL-X an R&D one. Tell them to read the page of the model they ship with.

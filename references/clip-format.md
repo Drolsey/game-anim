@@ -50,7 +50,7 @@ Rotations are degrees: `lean` forward, `tilt` to the character's right, `turn` t
 | `fingers_l`, `fingers_r` | a [hand pose](joints.md#fingers), or a number from `0` (flat) to `1` (fist) | Key it where a hand opens or closes. Never keyed, the hand keeps the pose from `hands` |
 | `wrist_l`, `wrist_r` | `{bend, side}` | An accent on an empty hand, in degrees: `bend` to the palm, `side` to the thumb |
 | `elbow_l`, `elbow_r` | direction the elbow points, from the chest | Automatic. Key it for a technique, such as a hook with the elbow at fist height |
-| `root` | `[f, r]` in the world | The capsule. Key it to travel with the hips when the move uses root motion |
+| `root` | `[f, r]` in the world | The capsule. Key it to travel with the hips when the move uses root motion. **It waits for the first 2 frames and is on its last place 8 frames before the end:** feet that stand slide with it while the game blends |
 | `root_turn` | degrees | For turns in place |
 
 A palm, an elbow or an ankle is automatic until its first key (in a loop, that key counts from the start). Write `null` to make it automatic again.
