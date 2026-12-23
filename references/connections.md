@@ -113,7 +113,7 @@ unreal.get_editor_subsystem(unreal.AssetEditorSubsystem).open_editor_for_assets(
 
 ### Kimodo inside Unreal
 
-Unreal 5.9 can run NVIDIA Kimodo in Sequencer, on the user's own character. Epic calls it GaiA and marks it Experimental; the plugins are *AnimGenOffline* and *Kimodo*. It takes target poses, so it can fill in the movement between the key poses of a clip without leaving the editor. Step 2 below has been run in 5.9.0. **No move has been generated with it yet by this set**, so go slowly from step 3 on and read every answer. The files from the `kimodo` skill are the other way, and they do not need the editor.
+Unreal 5.9 can run NVIDIA Kimodo in Sequencer, on the user's own character. Epic calls it GaiA and marks it Experimental; the plugins are *AnimGenOffline* and *Kimodo*. It takes target poses, so it can fill in the movement between the key poses of a clip without leaving the editor. Steps 1 and 2 below have been run in 5.9.0: every bone of the poses it stored sat where the clip has it. **No move has been generated with it yet by this set**, so go slowly from step 3 on and read every answer. The files from the `kimodo` skill are the other way, and they do not need the editor.
 
 The user has to set it up:
 - Enable both plugins and restart. Unreal then fetches about 66 Python packages into the project's `Intermediate` folder, PyTorch with its 3.3 GB among them. The first start takes several minutes (seen in 5.9).
@@ -149,6 +149,8 @@ for f in frames:
     maker.set_target_pose_bone_transforms(section, before + f, bones, places, [])
 [section.get_path_name(), maker.get_generation_status(section)]
 ```
+
+The answer gives the path of the section. In later calls, get it back with `section = unreal.find_object(None, path)`. Sending the block again puts a second character into the same sequence. To start over, take the first one out with `maker.remove_character(section)`.
 
 3. Generate with `await maker.generate_animations_async([section], False, 90)` in a call of its own, then ask `get_generation_status` until its state is `idle`. Leave the quality at Medium or High, because at Low the poses are only approximated.
 4. `get_target_errors` says how far the result is from each pose. `export_all_variations(section, "/Game/Anim/Proto/cross_punch_take", True)` makes one sequence per take. Export them to `.glb` and compare them with `scripts/kimodo.py best <folder> --clip clip.json`. Files like these are ranked, not repaired, so look at the wrists first.

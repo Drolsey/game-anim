@@ -4,7 +4,7 @@ What is written here was tried in UE 5.9. Facts marked (docs) are from Epic's do
 
 ## Onto a mannequin: one line
 
-Does the character have the bone names of Unreal's own mannequins (UEFN, Manny, Quinn, UE4, MetaHuman)? Then `scripts/to_unreal.py` writes the clip straight onto it. There is nothing to import or to retarget, and the wrists, fists and feet stay as you made them. Read back out of Unreal, every bone of 32 sequences sat within 0.01 cm and 0.2 degrees of its place, on the UEFN, Manny and UE4 mannequins.
+Does the character have the bone names of Unreal's own mannequins (UEFN, Manny, Quinn, UE4, MetaHuman)? Then `scripts/to_unreal.py` writes the clip straight onto it. There is nothing to import or to retarget, and the wrists, fists and feet stay as you made them. All 23 examples were put onto the UEFN, Manny, Quinn and UE4 mannequins and read back out of Unreal: every bone sat within 0.2 cm and 0.2 degrees of its place, on every frame.
 
 1. Edit > Plugins: turn on *Python Editor Script Plugin*, and restart if Unreal asks for it.
 2. Type this into the console at the bottom of the editor, with full paths. For the path of the mesh, right-click the character's skeletal mesh > Copy Reference.
