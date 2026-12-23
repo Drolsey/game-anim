@@ -300,6 +300,8 @@ def sequence(folder, name, skeleton, fps):
         factory = unreal.AnimSequenceFactory()
         factory.set_editor_property("target_skeleton", skeleton)
         seq = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, folder, unreal.AnimSequence, factory)
+        if not seq:
+            raise Stop(f"Unreal could not make {target}. Is {folder} a folder of this project?")
         assets.set_metadata_tag(seq, MARK, "yes")
         return seq
     finally:
@@ -309,10 +311,16 @@ def sequence(folder, name, skeleton, fps):
 def write(path, mesh, folder, prefix="", export=None):
     fps, turns, places = read(path)
     name = prefix + re.sub(r"\W", "_", os.path.splitext(os.path.basename(path))[0])
-    folder = folder.rstrip("/")
+    folder, assets = folder.rstrip("/"), unreal.EditorAssetLibrary
+    new = not assets.does_asset_exist(f"{folder}/{name}")
     seq = sequence(folder, name, mesh.get_editor_property("skeleton"), fps)
-    rest = rest_of(seq, mesh)
-    frames, size = put_on(turns, places, rest)
+    try:
+        rest = rest_of(seq, mesh)
+        frames, size = put_on(turns, places, rest)
+    except Stop:                                          # not a character for this script: leave nothing behind
+        if new:
+            assets.delete_asset(f"{folder}/{name}")
+        raise
     driven = [b for b in rest if b in turns or b in COPIES or re.fullmatch(r"(spine|neck)_\d+", b)]
     keys, whole = {}, []
     for D, P in frames:
@@ -337,7 +345,7 @@ def write(path, mesh, folder, prefix="", export=None):
     root = keys["root"]
     moves = max(math.dist(p, root[0][0]) for p in root[0]) > 1 or min(abs(dot(q, root[1][0])) for q in root[1]) < .9999
     seq.set_editor_property("enable_root_motion", moves)
-    unreal.EditorAssetLibrary.save_loaded_asset(seq, False)
+    saved = assets.save_loaded_asset(seq, False)
 
     cm = deg = 0                                          # read it back out of Unreal
     options = unreal.AnimPoseEvaluationOptions()
@@ -351,6 +359,8 @@ def write(path, mesh, folder, prefix="", export=None):
     end = add(places["root"][-1], places["root"][0], -1)
     say(f"WROTE  {folder}/{name}: {n - 1} frames at {fps} fps on {mesh.get_name()}, " + (f"root motion on ({end[1] * size:.0f} cm to the front)" if moves else "it stays on the spot"))
     say(f"  read back: at most {cm:.2f} cm and {deg:.1f} degrees from the clip" + ("" if cm < .5 and deg < 1 else ". THAT IS TOO MUCH, look at it before you use it"))
+    if not saved:
+        say("  NOT SAVED. Unreal could not write the file. Is it read-only, or is it checked out by someone else?")
     if "index_01_l" not in turns:
         say("  this clip was made before version 1.5 and has no fingers. Build it again with the newest motion.py")
     if export:
@@ -364,8 +374,11 @@ def write_glb(seq, path):
     for key, value in {"export_preview_mesh": True, "export_vertex_skin_weights": True, "export_animation_sequences": True, "export_proxy_materials": False,
                        "bake_material_inputs": unreal.GLTFMaterialBakeMode.DISABLED, "texture_image_format": unreal.GLTFTextureImageFormat.NONE}.items():
         options.set_editor_property(key, value)
+    old = os.path.getmtime(path) if os.path.exists(path) else 0
     unreal.GLTFExporter.export_to_gltf(seq, path, options, set())
-    say(f"  exported: {path}" if os.path.exists(path) else f"  NOT EXPORTED: Unreal wrote no {path}")
+    there = os.path.exists(path) and os.path.getmtime(path) > old
+    say(f"  exported: {path}" if there else f"  NOT EXPORTED: Unreal wrote no {path}")
+    return there
 
 
 def say(text, log=unreal.log):
@@ -393,7 +406,9 @@ def main(args):
     try:
         if not files or not given.get("--mesh") or not given.get("--to"):
             raise Stop("give it one or more .glb files, --mesh /Game/.../SKM_Name and --to /Game/Folder")
-        mesh = unreal.load_asset(given["--mesh"])
+        if not given["--to"].startswith("/"):
+            raise Stop(f"--to {given['--to']} is not a folder of the project. It starts with /Game/")
+        mesh = unreal.load_asset(re.sub(r"^.*'(.*)'$", r"\1", given["--mesh"]))   # Copy Reference in Unreal gives SkeletalMesh'/Game/...'
         if not isinstance(mesh, unreal.SkeletalMesh):
             raise Stop(f"{given['--mesh']} is not a skeletal mesh")
         for f in files:
