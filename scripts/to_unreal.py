@@ -6,7 +6,7 @@ It runs inside the Unreal editor, with the Python Editor Script Plugin on. In th
 Or without opening the editor:
   UnrealEditor-Cmd.exe C:/Game/Game.uproject -run=pythonscript -script="C:/game-anim/scripts/to_unreal.py C:/clips/*.glb --mesh /Game/... --to /Game/..."
 
-  --prefix AS_       goes in front of the names of the clips
+  --prefix AS_       goes in front of the names, which are those of the files
   --export C:/out    also writes each new sequence as .glb, to measure it with motion.py check
 
 The character needs the bone names of Unreal's own mannequins (Manny, Quinn, UEFN, UE4, MetaHuman). For any other skeleton use the
@@ -98,7 +98,7 @@ def mix(a, b, t):
 
 # ---------- the clip ----------
 def read(path):
-    """A .glb of this set -> its name and fps, and per bone and frame how far it has turned from the T-pose and where it is, in Unreal's axes."""
+    """A .glb of this set -> its fps, and per bone and frame how far it has turned from the T-pose and where it is, in Unreal's axes."""
     raw = open(path, "rb").read()
     size = struct.unpack_from("<I", raw, 12)[0] if raw[:4] == b"glTF" else 0
     doc = json.loads(raw[20:20 + size]) if size else {}
@@ -125,7 +125,7 @@ def read(path):
         up = nodes[parent[i]]["name"] if i in parent else None
         turns[nd["name"]] = [mul(a, b) for a, b in zip(turns[up], own)] if up else own
         places[nd["name"]] = [add(p, turn(q, s)) for p, q, s in zip(places[up], turns[up], spot)] if up else spot
-    return anim["name"], round((n - 1) / times[-1][0]), turns, places
+    return round((n - 1) / times[-1][0]), turns, places
 
 
 # ---------- the character ----------
@@ -274,8 +274,8 @@ def put_on(turns, places, rest):
 
 # ---------- into the project ----------
 def write(path, mesh, folder, prefix="", export=None):
-    name, fps, turns, places = read(path)
-    name = prefix + re.sub(r"\W", "_", name)
+    fps, turns, places = read(path)
+    name = prefix + re.sub(r"\W", "_", os.path.splitext(os.path.basename(path))[0])
     assets, target = unreal.EditorAssetLibrary, f"{folder.rstrip('/')}/{name}"
     if assets.does_asset_exist(target):
         seq = unreal.load_asset(target)
