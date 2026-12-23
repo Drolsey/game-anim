@@ -20,10 +20,11 @@ Several files, or `C:/clips/*.glb`, go in one line. `--prefix AS_` goes in front
 After a change, run the same line again. The sequence is written over, so its events and your montages stay. That only happens to sequences this script made itself: anything else of that name stays as it is, and the script says so.
 
 What you get:
-- An Animation Sequence on the character's own skeleton, with root motion switched on if the clip travels. Longer or shorter legs take longer or shorter steps, and the soles stay on the floor.
+- An Animation Sequence on the character's own skeleton, with root motion switched on if the clip travels. Longer or shorter legs take longer or shorter steps, and the soles stay on the floor. A leg in the air keeps the angles of the clip, so a kick stretches out as far as you made it.
 - **The frame rate of the clip**, also if the project runs at another one.
 - **A weapon** belongs on the bone `weapon_r` (or `weapon_l`). The script puts that bone in the middle of the fist and turns it with the grip, so a sword tilts in the hand the way the clip has it. Attach the mesh there with location 0, if its pivot is in the middle of the grip. The blade runs along the Z axis of the bone, towards the thumb (on `weapon_l` that is minus Z). Manny, Quinn and the UE4 mannequin have no weapon bones. Give their `hand_r` a socket in the middle of the fist. The sword then keeps one angle in the hand.
 - **Palm bones** (`*_metacarpal_*`) and **twist bones** go along with the hand and the arm.
+- **A clip for this one body.** Manny and Quinn share a skeleton, so each of them can also play the clip of the other. Then the feet stand up to 1 cm too high or too low and up to 3 cm beside their place, and the second hand is up to 5 cm off a long weapon (measured on Quinn). If that shows, write the clip once for each of them, into two folders.
 
 ## Any other skeleton: import and retarget
 
@@ -31,10 +32,11 @@ What you get:
 2. The bone names match Unreal's mannequins, but the rest pose is a T-pose and the joint axes differ. **Retarget it, do not assign another skeleton directly.** Right-click the sequence > Retarget Animations, with the imported mesh as source and your character as target. Unreal 5.9 knows these bone names and sets up both sides by itself.
 3. If you build the IK Retargeter yourself, align the rest poses *chain to chain*. With *mesh to mesh*, or without aligning, the hands came out turned round.
 4. **Switch root motion on.** It is off after an import and after a retarget: tick Enable Root Motion in the sequence, or use the Python below.
-5. `weapon_l` and `weapon_r` sit under the hands and turn with the grip. In the imported clip the blade runs along their Y axis. Map them to your character's weapon bones, or use them to line up a socket.
-6. **Keep to the frame rate of the project, 30 as a rule** (Project Settings > Animation > Default Frame Rate). Unreal plays a new sequence at that rate, whatever the file has. In 5.9 a clip of 60 fps lost every second frame in the import, and a sequence whose length does not fit the rate can crash the editor.
-7. Unreal does not import `.bvh` files. For takes from Kimodo, `scripts/kimodo.py best` writes a `.glb` with these same bones.
-8. If the import looks wrong (one-frame clips and missing bones have been reported in some versions), go through Blender:
+5. **When the clip changes,** import it again under the same name and retarget it again. A montage goes on with the new version. Put events on the imported sequence: there they survive the import, and every retarget takes them along. Events that are only on the result are gone after the next one (seen in 5.9).
+6. `weapon_l` and `weapon_r` sit under the hands and turn with the grip. In the imported clip the blade runs along their Y axis. Map them to your character's weapon bones, or use them to line up a socket.
+7. **Keep to the frame rate of the project, 30 as a rule** (Project Settings > Animation > Default Frame Rate). Unreal plays a new sequence at that rate, whatever the file has. In 5.9 a clip of 60 fps lost every second frame in the import, and a sequence whose length does not fit the rate can crash the editor.
+8. Unreal does not import `.bvh` files. For takes from Kimodo, `scripts/kimodo.py best` writes a `.glb` with these same bones.
+9. If the import looks wrong (one-frame clips and missing bones have been reported in some versions), go through Blender:
 
 ```
 blender -b --python-expr "import bpy; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath='clip.glb'); bpy.ops.export_scene.fbx(filepath='clip.fbx', add_leaf_bones=False)"

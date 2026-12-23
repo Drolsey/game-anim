@@ -27,6 +27,7 @@ FRONT, UP = (0, 1, 0), (0, 0, 1)
 FINGERS = ("index", "middle", "ring", "pinky")
 THUMB = (.72, .62, -.31)                                  # how the thumb points in our T-pose: out along the arm, to the front, down
 HIPS, LEG, ANKLE, BALL, HEEL = 96, 87, 9, 14, -5          # of our own skeleton: height of the hips, hip to ankle, ankle to floor, ankle to ball and to heel
+AIR = 3, 20                                               # cm under the sole: up to here a foot belongs to the floor, from here on to the leg
 SPINE, NECK = ("pelvis", "spine_01", "spine_02", "spine_03"), ("spine_03", "neck_01", "head")
 LIMBS = ("clavicle", "upperarm", "lowerarm", "hand", "thigh", "calf", "foot", "ball")
 MARK = "game-anim"                                        # the metadata tag of a sequence that this script made, and so may write over
@@ -251,14 +252,19 @@ def put_on(turns, places, rest):
             P[b] = add(P[up], turn(D[up], add(at(b), at(up), -1))) if up else at(b)
             if b in ("root", "pelvis"):
                 P[b] = add(tuple(x * size for x in places[b][i]), lift if b == "pelvis" else at(b))
-        for s in "lr":                                    # the feet go where the clip has them, sole on the floor
+        for s in "lr":                                    # a foot on the floor goes where the clip has it, sole down
             foot, ball = f"foot_{s}", add(at(f"ball_{s}"), at(f"foot_{s}"), -1)
             soles = []
             for ours, theirs in ((BALL, (ball[0], ball[1], -at(foot)[2])), (HEEL, (0, HEEL * size, -at(foot)[2]))):
                 spot = add(places[foot][i], turn(now[foot], (0, ours, -ANKLE)))
                 soles.append((spot[2], add(tuple(x * size for x in spot), turn(D[foot], theirs), -1)))
             low = min(max((soles[1][0] - soles[0][0]) / 3 + 1, 0), 1)                  # 1: the foot stands on its ball, also when it is flat, 0: on its heel
-            bend(P, D, f"thigh_{s}", f"calf_{s}", foot, add(soles[1][1], add(soles[0][1], soles[1][1], -1), low), turn(now[f"thigh_{s}"], FRONT))
+            goal = add(soles[1][1], add(soles[0][1], soles[1][1], -1), low)
+            # Up in the air the leg keeps the turns of the clip instead. Hips sit differently on every body, and a kick that has to end on one spot stays bent.
+            air = min(max((min(soles[0][0], soles[1][0]) - AIR[0]) / (AIR[1] - AIR[0]), 0), 1)
+            if air < 1:
+                goal = add(goal, add(P[foot], goal, -1), air * air * (3 - 2 * air))
+                bend(P, D, f"thigh_{s}", f"calf_{s}", foot, goal, turn(now[f"thigh_{s}"], FRONT))
         if both and len(fist) == 2:                       # the second hand stays on the handle
             main, other, down = both
             grip = add(add(P[f"hand_{main}"], turn(D[f"hand_{main}"], fist[main])), turn(now[f"weapon_{main}"], FRONT), -down * size)
