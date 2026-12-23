@@ -103,19 +103,19 @@ to_unreal.report(["C:/clips/cross_punch.glb", "--mesh", "/Game/Characters/Hero/S
 
 ### Kimodo inside Unreal
 
-Unreal 5.9 can run NVIDIA Kimodo in Sequencer, on the user's own character. Epic calls it GaiA and marks it Experimental; the plugins are *AnimGenOffline* and *Kimodo*. It takes target poses, so it can fill in the movement between the key poses of a clip without leaving the editor. The names below are from [Epic's page](https://dev.epicgames.com/documentation/unreal-engine/API/Plugins/AnimGenOffline/UAnimGenOfflineScriptingSubsyste-). **This set has not tried them yet**, so make one call at a time and read every answer. The files from the `kimodo` skill are the other way, and they do not need the editor.
+Unreal 5.9 can run NVIDIA Kimodo in Sequencer, on the user's own character. Epic calls it GaiA and marks it Experimental; the plugins are *AnimGenOffline* and *Kimodo*. It takes target poses, so it can fill in the movement between the key poses of a clip without leaving the editor. The names below were looked up in the editor (5.9.0), and [Epic's page](https://dev.epicgames.com/documentation/unreal-engine/API/Plugins/AnimGenOffline/UAnimGenOfflineScriptingSubsyste-) explains them. **This set has not made a move with them yet**, so make one call at a time and read every answer. The files from the `kimodo` skill are the other way, and they do not need the editor.
 
 The user has to set it up:
 - Enable both plugins and restart. Unreal then fetches about 66 Python packages into the project's `Intermediate` folder, PyTorch with its 3.3 GB among them. The first start takes several minutes (seen in 5.9).
 - Give Unreal their own Hugging Face token with access to Llama 3 8B Instruct. The first generation downloads the models.
 
-Everything is on `unreal.get_editor_subsystem(unreal.AnimGenOfflineScriptingSubsystem)`. The same functions are listed as tools, in `AnimGenOffline.AnimGenOfflineScriptingSubsystem` and `Kimodo.KimodoScriptingSubsystem`.
+Everything is on `unreal.get_editor_subsystem(unreal.AnimGenOfflineScriptingSubsystem)`. The same functions are listed as tools, in `AnimGenOffline.AnimGenOfflineScriptingSubsystem` and `Kimodo.KimodoScriptingSubsystem`. Unreal brings its own guide for agents along: `list_pose_generator_classes` answers with its path, in `agent_guide_file`. Read it first, and go by it where it differs from this page.
 
 1. Put the clip on their character, as above.
-2. `open_or_create_level_sequence`, then `add_character` with their mesh and the Kimodo generator (`list_pose_generator_classes` gives its name). `set_section_duration`: a second more than the clip before it, half a second after it. `set_anim_description`: one sentence.
+2. `open_or_create_level_sequence`, then `add_character` with their mesh. Kimodo is the generator it takes by itself. `set_section_duration`: a second more than the clip before it, half a second after it, 10 seconds at most. `set_anim_description`: one sentence.
 3. For every key pose: read it from that sequence with `unreal.AnimPoseExtensions.get_anim_pose_at_frame` and `get_bone_pose`, make a target with `add_target_pose_keys`, and set it with `set_target_pose_bone_transforms`. Read it back with `get_targets`.
 4. `set_pose_generator_properties` with up to 8 variations, `generate_animations_async`, then `get_generation_status`. `get_target_errors` says how far the result is from each pose.
-5. `export_all_variations` makes one sequence per take. Export them to `.glb` and compare them with `scripts/kimodo.py best <folder> --clip clip.json`. Files like these are ranked, not repaired, so look at the wrists first.
+5. `export_all_variations` with `save=True` makes one sequence per take. Export them to `.glb` and compare them with `scripts/kimodo.py best <folder> --clip clip.json`. Files like these are ranked, not repaired, so look at the wrists first.
 
 **To audit something in their project:** write the sequence out, then run `motion.py check` on the file.
 
