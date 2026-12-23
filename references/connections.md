@@ -131,9 +131,9 @@ clip = unreal.load_asset("/Game/Anim/Combat/cross_punch")
 mesh = unreal.load_asset("/Game/Characters/Hero/SKM_Hero")
 frames, fps, before = [0, 5, 8, 12, 28], 30, 30  # the key poses, the frame rate, and one second to get into the first pose
 seconds = (before + frames[-1] + fps / 2) / fps
-maker = unreal.get_editor_subsystem(unreal.AnimGenOfflineScriptingSubsystem)
+maker, off = unreal.get_editor_subsystem(unreal.AnimGenOfflineScriptingSubsystem), unreal.AnimGenOfflineCharacterFeature.DISABLED
 sequence = maker.open_or_create_level_sequence("/Game/Anim/Proto/LS_cross_punch", fps, seconds)
-section = maker.add_character(sequence, mesh)
+section = maker.add_character(sequence, mesh, create_spline=off, setup_control_rig=off)
 maker.set_section_options(section, json.dumps({"auto_generate_on_change": False}))  # or it can start by itself after every change
 maker.set_section_duration(section, seconds)
 maker.set_movement_source(section, unreal.AnimGenOfflineMovementSource.GENERATED_ANIMATION)  # or it stays on its spot
