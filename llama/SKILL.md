@@ -68,6 +68,7 @@ What feel words mean:
 - `shove.json`: push with both hands
 - `slash.json`, `backhand.json`, `thrust.json`: one-handed sword, cut from the right, cut from the left, stab
 - `greatsword_heavy.json`: heavy attack with a two-handed weapon
+- `katana_combo.json`: four cuts with a sword in two hands: down to the left, rising to the right, level to the left, straight down
 - `ogre_slam.json`: enemy attack with a long warning
 - `walk.json`, `idle.json`: loops
 - `stance.json`: fight stance, a loop made of one pose. Change the pose and keep `"life": "ready"`, which adds the bounce and the breathing. To make a strike start and end in it, put both files in one folder and add `"stance": "stance.json"` to the strike, next to `"name"`
@@ -84,7 +85,7 @@ Positions are `[forward, right, up]` in cm. Left side is negative right.
 | `hand_l`, `hand_r` | Hand, measured from the middle of the shoulders | guard `[22, 18, 5]`, overhead `[5, 14, 35]`, hanging `[4, 26, -52]`. A straight punch lands at `[70, 10, 6]` |
 | `palm_l`, `palm_r` | Where the palm of an empty hand faces | `"in"` (to the other hand), `"down"`, `"up"`, `"back"` (to yourself), `"forward"`, `"out"` |
 | `fingers_l`, `fingers_r` | What the fingers of an empty hand do | `"fist"`, `"relaxed"`, `"open"`, `"flat"`, `"spread"` (a push), `"claw"`, `"point"`, `"grip"`. Key it where the hand opens or closes |
-| `blade_r` | Direction the weapon points | `[1, 0, 0]` is forward |
+| `blade_r` | Direction the weapon points. It does not turn with the chest. The edge turns into the cut by itself | `[1, 0, 0]` is forward |
 | `wrist_r` | Bends an empty hand a little: `{"bend": 10}` to the palm, `-10` to the back | -10 to 15 |
 | `elbow_r` | Direction the elbow points | Leave it out. For a hook use `[-0.3, 1, 0.1]`, then `null` at the next key |
 | `root` | Ground position of the character | Moves with the hips. It waits for the first 2 frames, and reaches its last place 8 frames before the end |
@@ -103,6 +104,8 @@ Positions are `[forward, right, up]` in cm. Left side is negative right.
 | Block with an open hand | `"forward"` | `"forward"` |
 
 - A key lists only what changes at that frame.
+- **A blade trails the hand.** One frame before the hit it still points to the side the cut comes from. At the hit it is still 15 to 30 degrees behind, and it passes the hand after that. If it already points at the target when it lands, the flat side slaps.
+- `weapon.length` is the distance from the fist to the tip in cm. Use the real one, because the edge and the tip are measured with it. For a club or a staff add `"edge": false`.
 - `weapon.offhand` locks the second hand to the handle. Keep it for a two-handed weapon. **Remove it for a one-handed weapon**, then pose the free hand yourself.
 - `ease` is `smooth`, `accelerate` (into a hit), `settle` (after a hit), `linear` or `hold`. It sets how the body moves from this key to the next. `settle` starts at full speed, so use it only on the hit key.
 - `events` holds `hit_start`, `hit_end` and `cancel`. For several hits: `hit1_start`, `hit1_end`, `hit2_start`, `hit2_end`. The hit window is 2 frames or longer. `cancel` comes after `hit_end`.
@@ -138,6 +141,10 @@ It needs Python with numpy and Pillow. If you have no terminal tool, give the us
 | CANCEL BEFORE THE HIT | Move `cancel` to a frame after `hit_end` |
 | TOO CLOSE | Move that hand 15 cm or more from its shoulder. The shoulders are at `[0, 18, 0]` right and `[0, -18, 0]` left |
 | BLADE OUT OF REACH | Move that hand further forward and lower, or turn `blade_r` less at that frame |
+| FLAT BLADE | Copy `hand_r` and `blade_r` from a cut in the same direction in `slash.json`, `backhand.json` or `katana_combo.json`: at the key before the hit and at the hit. For a club add `"edge": false` to `weapon` |
+| THROUGH THE BODY | An arm: move that hand 5 cm further forward at those frames. With two hands on the handle, move `hand_r`. One arm in the other after a cut to the left: add `"elbow_l": [0.3, -0.7, -0.7]` at the finish of that cut and `"elbow_l": null` after the next hit. The weapon: turn `blade_r` away from the body at that frame |
+| TIP JUMPS | Look at the key at that frame. Give `blade_r` a direction halfway between the keys around it, or remove it there |
+| HAND OFF THE HANDLE | Move `hand_r` closer to the body, so that the other hand can reach the handle |
 | PALM OUT OF REACH | Choose another palm from the table above |
 | BROKEN WRIST | Make the numbers in `wrist_r` or `wrist_l` smaller. If there are none, move that hand |
 | SPINNING HAND | Put more frames between the two palm keys around that frame |
@@ -146,7 +153,7 @@ It needs Python with numpy and Pillow. If you have no terminal tool, give the us
 | ELBOW STICKS OUT | Move that hand 40 cm or more from its own shoulder at those frames |
 | ROBOT STOPS | At the listed frames, move the hips key 2 frames earlier and the free hand and head keys 2 frames later. Lower the hips 2-3 cm there |
 | POP | Fix TOO CLOSE first. Then look at the key before that frame: if it says `accelerate` and nothing is hit there, change it to `settle`. If the key at that frame says `settle` and is not the hit, change it to `smooth`. If it stays, add a key for that body part halfway between the keys around that frame |
-| THROUGH THE FLOOR | Set that foot's up value to 0 or more |
+| THROUGH THE FLOOR | A foot: set its up value to 0 or more. The weapon: raise `hand_r` 10 cm at that frame |
 | OVER-TWIST | Turn the hips the same way as the chest, at least a third as far |
 | NEEDS A BREAKDOWN | Add a hand key between the two frames |
 | LOOP POPS | Make the last key equal the first plus the travel |

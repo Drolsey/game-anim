@@ -1,6 +1,6 @@
 # Hands, wrists, elbows and shoulders
 
-Stiff clips usually fail in the arms: the hand travels but keeps one angle, the shoulder stays bolted to the chest, and everything stops at once. Read this page before posing a strike, a swing or a reach. For how hard a strike lands, read [strikes.md](strikes.md) as well. For feet and ankles in the air, [kicks.md](kicks.md#the-foot-in-the-air). Contents: [How an arm works](#how-an-arm-works) · [What to set](#what-to-set-and-what-to-leave) · [Fingers](#fingers) · [Empty-hand poses](#empty-hand-poses) · [Weapon poses](#weapon-poses) · [Nothing stops together](#nothing-stops-together) · [Look at the hands](#look-at-the-hands) · [Messages](#messages)
+Stiff clips usually fail in the arms: the hand travels but keeps one angle, the shoulder stays bolted to the chest, and everything stops at once. Read this page before posing a strike, a swing or a reach. For how hard a strike lands, read [strikes.md](strikes.md) as well, and for swords [weapons.md](weapons.md). For feet and ankles in the air, [kicks.md](kicks.md#the-foot-in-the-air). Contents: [How an arm works](#how-an-arm-works) · [What to set](#what-to-set-and-what-to-leave) · [Fingers](#fingers) · [Empty-hand poses](#empty-hand-poses) · [Weapon poses](#weapon-poses) · [Nothing stops together](#nothing-stops-together) · [Look at the hands](#look-at-the-hands) · [Messages](#messages)
 
 ## How an arm works
 
@@ -78,25 +78,7 @@ For any hand *a* ahead of the chest and *b* to its right, with the chest turned 
 
 ## Weapon poses
 
-- A handle crosses the palm, so a blade leans away from the forearm, to the thumb side: 45-65 degrees is comfortable. At full stretch the wrist and the grip bring that down to about 20, never to 0.
-- **Place the hand so that the forearm helps.** To level a blade, reach forward and keep the hand lower than the elbow. A raised hand with the elbow under it holds a blade up, not forward.
-- When a cut lands, the arm is almost straight and the blade is still 10-30 degrees above level, a little behind the hand. The tip passes the hand and drops afterwards.
-- The edge leads a fast cut by itself.
-
-| One-handed pose | Chest `turn` | `hand_r` | `blade_r` |
-|---|---|---|---|
-| Ready | 25 | `[30, 22, -20]` | `[0.6, -0.25, 0.75]` |
-| Wind-up, right side | 84 | `[-22, 32, 20]` | `[-0.75, 0.1, 0.65]` |
-| Cut lands | -32 | `[66, 10, -6]` | `[0.85, 0.4, 0.15]` |
-| Cut finishes, low left | -78 | `[26, -42, -27]` | `[0.2, -0.95, -0.15]` |
-| Wind-up, left side | -68 | `[4, -34, 6]` | `[-0.6, -0.5, 0.6]` |
-| Backhand lands | 8 | `[52, 20, -4]` | `[0.85, -0.2, 0.4]` |
-| Backhand finishes | 58 | `[4, 56, -4]` | `[0.1, 0.95, 0.3]` |
-| Thrust lands | -40 | `[70, 10, -6]` | `[1, -0.2, 0.15]` |
-| Block overhead | 5 | `[30, 22, 22]` | `[0.15, -1, -0.15]` |
-| Resting on the shoulder | 20 | `[16, 26, -14]` | `[-0.55, 0.1, 0.85]` |
-
-For two hands on one handle, start from [greatsword_heavy.json](examples/greatsword_heavy.json).
+They have a page of their own: [How a blade cuts](weapons.md). In short: a handle crosses the palm, so a blade leans away from the forearm, to the thumb side. 45-65 degrees is comfortable, about 20 at full stretch, and never 0. Place the hand so that the forearm helps: a raised hand with the elbow under it holds a blade up, not forward.
 
 ## Nothing stops together
 
@@ -121,7 +103,8 @@ The two bottom rows of the sheet show each hand, large, from the front 3/4 view.
 
 | Message | What to do |
 |---|---|
-| BLADE OUT OF REACH | Move the hand so that the forearm points nearer to where the blade should go, or turn the blade less |
+| BLADE OUT OF REACH, FLAT BLADE, TIP JUMPS, HAND OFF THE HANDLE | See [weapons](weapons.md#messages) |
+| THROUGH THE BODY | Move that hand away from the body, or point its elbow out. A forearm may rest on the belly, but not sink into it. One arm in the other: keep the hands further apart. With a weapon, see [weapons](weapons.md#messages) |
 | PALM OUT OF REACH | The forearm points the way you aimed the palm. Aim it to one side of the forearm, or open the hand |
 | BROKEN WRIST | Turn the forearm or move the hand. In your own clip, aim the palm or take out some `wrist` |
 | SPINNING HAND | Start the turn earlier and spread it over more frames |

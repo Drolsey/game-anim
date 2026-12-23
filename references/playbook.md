@@ -87,7 +87,7 @@ Idle loops run 60-150 frames. Breathing lifts the chest and the shoulders 1-2 cm
 
 ## By type of motion
 
-**Player attack.** Show change by frame 1-2. Ready, load, fire (hips and chest on their way, hand still back), hit, follow-through, settle, ready. [strikes.md](strikes.md) has the poses for eleven strikes, [kicks.md](kicks.md) for five kicks. Contact pose is the strongest silhouette. A straight overhead slash hides behind the character's own back in third person, so tilt the arc. For combos, end each swing where the next begins ([how](strikes.md#combos)). When the weapon crosses a wide arc in one or two frames, the eye loses it: add a smear frame or a weapon trail, with sound, effects and camera shake as events on the contact.
+**Player attack.** Show change by frame 1-2. Ready, load, fire (hips and chest on their way, hand still back), hit, follow-through, settle, ready. [strikes.md](strikes.md) has the poses for eleven strikes, [weapons.md](weapons.md) for a cut in every direction, [kicks.md](kicks.md) for five kicks. Contact pose is the strongest silhouette. A straight overhead slash hides behind the character's own back in third person, so tilt the arc. For combos, end each swing where the next begins ([how](strikes.md#combos)). When the weapon crosses a wide arc in one or two frames, the eye loses it: add a smear frame or a weapon trail, with sound, effects and camera shake as events on the contact.
 
 **Enemy attack.** The warning pose has to be unlike every other pose that enemy has. Add sound and a held beat. Let it track the player during the wind-up, then stop tracking before the strike, so a dodge works. Recovery is the player's reward.
 

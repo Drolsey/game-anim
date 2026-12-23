@@ -4,6 +4,8 @@ A Claude Code plugin for making game animations with more control. It works the 
 
 ![Stick-figure preview of a jab, cross, hook and low kick from three sides, with a close-up of each hand](docs/kick_combo.gif)
 
+![Stick-figure preview of four katana cuts with two hands: down, rising, level and straight down](docs/katana_combo.gif)
+
 | Greatsword heavy attack | Ogre slam with a long warning |
 |---|---|
 | ![Stick-figure preview of a heavy greatsword swing](docs/greatsword_heavy.gif) | ![Stick-figure preview of an ogre slam](docs/ogre_slam.gif) |
@@ -42,11 +44,19 @@ Each hand has all its fingers and eight poses to open and close between: fist, g
 
 ## Hits that land
 
-A strike is built the way captured ones work: the hips drive first, the hand stays back until the last moment, then everything arrives together with the arm nearly straight. There are eleven finished strikes to start from (jab, cross, hooks, uppercut, body shot, overhand, shove, slash, backhand and thrust) and a combo where every hit winds up the next. They are all in [references/strikes.md](references/strikes.md) with the numbers behind them.
+A strike is built the way captured ones work: the hips drive first, the hand stays back until the last moment, then everything arrives together with the arm nearly straight. There are eleven finished strikes to start from (jab, cross, hooks, uppercut, body shot, overhand, shove, slash, backhand and thrust) and a combo of punches where every hit winds up the next. They are all in [references/strikes.md](references/strikes.md) with the numbers behind them.
 
 Kicks have their own page, [references/kicks.md](references/kicks.md), and five finished ones: front, low, roundhouse, side and spinning. The knee folds and opens, the standing foot turns with the hips, the foot points or flexes, and the body leans away and stays over one leg. A second combo ends its three punches with a low kick.
 
 Every hit is compared with captured ones, and one that lands softly is called out with the reason: too slow, arm or leg too bent and by how many cm, or the body not behind it.
+
+## Swords that cut
+
+A sword cuts only when its edge goes first, and for that the blade has to trail the hand. Round every hit the script turns the edge into the cut, as far as a real wrist can, and it tells you when a blade would still slap with its flat side. [references/weapons.md](references/weapons.md) has a tested pose for a cut in every direction, with one hand and with two. One of the examples strings four of them together: `katana_combo.json`.
+
+Arms and weapons stay out of the body, too. Elbows make room by themselves, also for each other when both hands hold one handle. Whatever still goes through the trunk, the head, a leg or the other arm is reported with its frame and depth. So is a second hand that leaves the handle, a tip that dips into the floor, and a blade that jumps for a single frame.
+
+All of this also works on clips made elsewhere, once you say what the hand holds and when it hits: `motion.py check combo.glb --weapon r:78:both --hits 10,19,29,46`.
 
 ## Your poses, movement from motion capture
 
@@ -100,11 +110,12 @@ No import, no IK Rig, no Retargeter. Run it again after a change and the sequenc
 
 Tested:
 
-- In Unreal 5.9, on the UEFN, Manny, Quinn and UE4 mannequins: all 23 examples, put on with `to_unreal.py`. Read back out of Unreal, every bone sat within 0.2 cm and 0.2 degrees of its place, on every frame. Importing and retargeting works too, but is less exact: hands up to 12 degrees and joints up to 10 cm off.
+- In Unreal 5.9, on the UEFN, Manny, Quinn and UE4 mannequins: the 23 examples of version 1.8, put on with `to_unreal.py`. Read back out of Unreal, every bone sat within 0.2 cm and 0.2 degrees of its place, on every frame. Importing and retargeting works too, but is less exact: hands up to 12 degrees and joints up to 10 cm off.
 - The live connection to Unreal 5.9: every code example of the guides, sent exactly as it stands there. Key poses handed to the Kimodo inside Unreal come back out of it exactly. Unreal also finds the Llama version and lists it as a skill of the project.
 - Building and measuring clips. The `.glb` files pass the Khronos validator, and in Blender 5.3 every bone lands where the script put it.
 - The joint and hit checks: 20 motion-captured strikes pass all of them, and each fault is noticed when it is put into a good clip. Of 33 captured kicks, 31 pass the kick checks. The other two are a jumping knee and a flying twist.
-- The eleven strikes, the five kicks, both combos, the loops, the hand poses and the poses in the joint guide, on a mannequin.
+- The weapon checks: each fault is noticed when it is put into a good clip. The check for arms in the body stays quiet on the 53 captured strikes and kicks.
+- The eleven strikes, the five kicks, the three combos, the loops, the hand poses, and the poses in the joint and weapon guides, on a mannequin.
 - What the body does by itself: strikes rebuilt from a few of their own poses came closer to the captured ones than with version 1.4.
 - 43 real Kimodo takes. Of the 26 from prompts, 7 had a broken or spinning wrist. So had all 17 from key poses, because those poses came from version 1.2 and were broken themselves, and Kimodo copies a pose exactly. Every wrist and ankle came out clean. Slides that are left are reported.
 - 14 of those takes together with the clip they were made for. The eight slashes came out without slides, pops or broken joints. The six dashes kept the broken ankles of their clip, so `send` now warns about those.
@@ -120,12 +131,13 @@ Limits: one humanoid on a plain skeleton. No face, cloth or second character. Th
 ```
 python scripts/motion.py build references/examples/walk.json -o out
 python scripts/motion.py check your_clip.glb -o out      # or a .bvh in centimetres
+python scripts/motion.py check sword_combo.glb -o out --weapon r:78:both --hits 10,19,29,46
 python scripts/kimodo.py send references/examples/jab.json "A person throws a quick jab."
 python scripts/kimodo.py best jab_takes --clip references/examples/jab.json --sent jab_kimodo -o out
 python scripts/motion.py selftest
 ```
 
-The file format is in [references/clip-format.md](references/clip-format.md). Older clips still build. Since 1.3 their arms look more natural, and a hand or blade out of human reach is reported. Since 1.4 their arms speed up into a hit, and a soft hit is reported. Since 1.5 the skeleton has fingers, shoulders and hips tip unless you give a `tilt`, and nothing stops dead. Since 1.6 a foot can hang in the air (`ankle_l`, `ankle_r`), and kicks are checked. Since 1.8 a root that drags the standing feet along is reported. The timing figures and their sources are in [references/playbook.md](references/playbook.md).
+The file format is in [references/clip-format.md](references/clip-format.md). Older clips still build. Since 1.3 their arms look more natural, and a hand or blade out of human reach is reported. Since 1.4 their arms speed up into a hit, and a soft hit is reported. Since 1.5 the skeleton has fingers, shoulders and hips tip unless you give a `tilt`, and nothing stops dead. Since 1.6 a foot can hang in the air (`ankle_l`, `ankle_r`), and kicks are checked. Since 1.8 a root that drags the standing feet along is reported. Since 1.9 a blade turns its edge into the cut, elbows go round the body, and a flat cut or something inside the body is reported. Clips without a weapon, and with their arms outside the body, come out exactly as before. The timing figures and their sources are in [references/playbook.md](references/playbook.md).
 
 ## License
 
