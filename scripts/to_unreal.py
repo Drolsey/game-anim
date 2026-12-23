@@ -30,6 +30,7 @@ HIPS, LEG, ANKLE, BALL, HEEL = 96, 87, 9, 14, -5          # of our own skeleton:
 SPINE, NECK = ("pelvis", "spine_01", "spine_02", "spine_03"), ("spine_03", "neck_01", "head")
 LIMBS = ("clavicle", "upperarm", "lowerarm", "hand", "thigh", "calf", "foot", "ball")
 MARK = "game-anim"                                        # the metadata tag of a sequence that this script made, and so may write over
+LINES = []                                                # what was said since the last report
 COPIES = {"ik_foot_l": "foot_l", "ik_foot_r": "foot_r", "ik_hand_gun": "hand_r", "ik_hand_l": "hand_l", "ik_hand_r": "hand_r"}     # helper bones of the mannequins
 
 
@@ -367,8 +368,16 @@ def write_glb(seq, path):
     say(f"  exported: {path}" if os.path.exists(path) else f"  NOT EXPORTED: Unreal wrote no {path}")
 
 
-def say(text):
-    unreal.log(text)
+def say(text, log=unreal.log):
+    LINES.append(text)
+    log(text)
+
+
+def report(args):
+    """The same as main, for a connected model that cannot see the Output Log: gives back what was written there."""
+    LINES.clear()
+    main(args)
+    return "\n".join(LINES)
 
 
 def main(args):
@@ -392,7 +401,7 @@ def main(args):
                 raise Stop(f"there is no file {f}. Give the full path")
             done.append(write(f, mesh, given["--to"], given["--prefix"], given.get("--export")))
     except Stop as why:
-        unreal.log_error(f"to_unreal: {why}")
+        say(f"NOT DONE: {why}", unreal.log_error)
     return done
 
 
