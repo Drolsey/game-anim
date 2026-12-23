@@ -29,6 +29,7 @@ THUMB = (.72, .62, -.31)                                  # how the thumb points
 HIPS, LEG, ANKLE, BALL, HEEL = 96, 87, 9, 14, -5          # of our own skeleton: height of the hips, hip to ankle, ankle to floor, ankle to ball and to heel
 SPINE, NECK = ("pelvis", "spine_01", "spine_02", "spine_03"), ("spine_03", "neck_01", "head")
 LIMBS = ("clavicle", "upperarm", "lowerarm", "hand", "thigh", "calf", "foot", "ball")
+MARK = "game-anim"                                        # the metadata tag of a sequence that this script made, and so may write over
 COPIES = {"ik_foot_l": "foot_l", "ik_foot_r": "foot_r", "ik_hand_gun": "hand_r", "ik_hand_l": "hand_l", "ik_hand_r": "hand_r"}     # helper bones of the mannequins
 
 
@@ -193,18 +194,21 @@ def along(chain, turns, share):
     return mix(turns[chain[i]], turns[chain[i + 1]], at - i)
 
 
-def bend(P, D, a, b, c, goal):
-    """turns a and b so that c gets to its goal and the joint between them keeps its direction"""
+def bend(P, D, a, b, c, goal, fold):
+    """Turns a and b so that c gets to its goal. The joint between them stays on its side: where it stands now or, on a limb that is nearly straight, where this one would fold to."""
     upper, lower = (math.dist(P[p], P[q]) for p, q in ((a, b), (b, c)))
-    way = add(goal, P[a], -1)
-    far = min(max(math.dist(goal, P[a]), abs(upper - lower) + .1), (upper + lower) * .9995)
-    way, side = unit(way), add(P[b], P[a], -1)
+    first, second = add(P[b], P[a], -1), add(P[c], P[b], -1)
+    was, way = unit(add(P[c], P[a], -1)), unit(add(goal, P[a], -1))
+    off = add(first, was, -dot(first, was))               # how far the joint stands off the line from a to c, and on which side
+    off = add(off, fold, max(4 - math.sqrt(dot(off, off)), 0))
+    side = turn(between(was, way), off)
     side = unit(add(side, way, -dot(side, way)))
+    far = min(max(math.dist(goal, P[a]), abs(upper - lower) + .1), (upper + lower) * .9995)
     x = (upper ** 2 + far ** 2 - lower ** 2) / (2 * far)
     middle = add(add(P[a], way, x), side, math.sqrt(max(upper ** 2 - x ** 2, 0)))
     end = add(P[a], way, far)
-    D[a] = mul(between(add(P[b], P[a], -1), add(middle, P[a], -1)), D[a])
-    D[b] = mul(between(add(P[c], P[b], -1), add(end, middle, -1)), D[b])
+    D[a] = mul(mul(axes(add(middle, P[a], -1), side), inv(axes(first, off))), D[a])
+    D[b] = mul(mul(axes(add(end, middle, -1), side), inv(axes(second, off))), D[b])
     P[b], P[c] = middle, end
 
 
@@ -252,12 +256,12 @@ def put_on(turns, places, rest):
             for ours, theirs in ((BALL, (ball[0], ball[1], -at(foot)[2])), (HEEL, (0, HEEL * size, -at(foot)[2]))):
                 spot = add(places[foot][i], turn(now[foot], (0, ours, -ANKLE)))
                 soles.append((spot[2], add(tuple(x * size for x in spot), turn(D[foot], theirs), -1)))
-            low = min(max((soles[1][0] - soles[0][0]) / 2 + .5, 0), 1)                 # 1: the foot stands on its ball, 0: on its heel
-            bend(P, D, f"thigh_{s}", f"calf_{s}", foot, add(soles[1][1], add(soles[0][1], soles[1][1], -1), low))
+            low = min(max((soles[1][0] - soles[0][0]) / 3 + 1, 0), 1)                  # 1: the foot stands on its ball, also when it is flat, 0: on its heel
+            bend(P, D, f"thigh_{s}", f"calf_{s}", foot, add(soles[1][1], add(soles[0][1], soles[1][1], -1), low), turn(now[f"thigh_{s}"], FRONT))
         if both and len(fist) == 2:                       # the second hand stays on the handle
             main, other, down = both
             grip = add(add(P[f"hand_{main}"], turn(D[f"hand_{main}"], fist[main])), turn(now[f"weapon_{main}"], FRONT), -down * size)
-            bend(P, D, f"upperarm_{other}", f"lowerarm_{other}", f"hand_{other}", add(grip, turn(D[f"hand_{other}"], fist[other]), -1))
+            bend(P, D, f"upperarm_{other}", f"lowerarm_{other}", f"hand_{other}", add(grip, turn(D[f"hand_{other}"], fist[other]), -1), turn(now[f"upperarm_{other}"], (0, -1, 0)))
         for b, (up, *_) in rest.items():                  # once more down the chains, now that the arms and legs have moved
             if up and b != "pelvis":
                 if b not in now and b not in chains:
@@ -273,18 +277,39 @@ def put_on(turns, places, rest):
 
 
 # ---------- into the project ----------
+def sequence(folder, name, skeleton, fps):
+    """the Animation Sequence of this name, if this script made it, or a new one"""
+    target, assets = f"{folder}/{name}", unreal.EditorAssetLibrary
+    if assets.does_asset_exist(target):
+        seq = unreal.load_asset(target)
+        if not isinstance(seq, unreal.AnimSequence) or str(assets.get_metadata_tag(seq, MARK)) != "yes" or seq.get_editor_property("skeleton") != skeleton:
+            raise Stop(f"{target} exists already, and this script did not make it for this skeleton. It stays as it is. Choose another folder or a --prefix")
+        rate = re.search(r"Numerator=(\d+),Denominator=(\d+)", seq.get_editor_property("platform_target_frame_rate").export_text())
+        if int(rate[1]) != fps * int(rate[2]):
+            raise Stop(f"{target} exists already and plays at {int(rate[1]) / int(rate[2]):g} fps, this clip has {fps}. A script cannot change that. "
+                       "Delete the old one, or choose a --prefix")
+        return seq
+    # A new sequence plays at the frame rate of the project, 30 as a rule, whatever is written into it: a clip of 60 fps would lose every second frame,
+    # and Unreal crashes if the length does not fit. So the project gets the rate of the clip for this moment. In memory only, nothing is saved.
+    settings = unreal.get_default_object(unreal.AnimationSettings)
+    usual = settings.get_editor_property("default_frame_rate")
+    usual = unreal.FrameRate(usual.numerator, usual.denominator)
+    settings.set_editor_property("default_frame_rate", unreal.FrameRate(fps, 1))
+    try:
+        factory = unreal.AnimSequenceFactory()
+        factory.set_editor_property("target_skeleton", skeleton)
+        seq = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, folder, unreal.AnimSequence, factory)
+        assets.set_metadata_tag(seq, MARK, "yes")
+        return seq
+    finally:
+        settings.set_editor_property("default_frame_rate", usual)
+
+
 def write(path, mesh, folder, prefix="", export=None):
     fps, turns, places = read(path)
     name = prefix + re.sub(r"\W", "_", os.path.splitext(os.path.basename(path))[0])
-    assets, target = unreal.EditorAssetLibrary, f"{folder.rstrip('/')}/{name}"
-    if assets.does_asset_exist(target):
-        seq = unreal.load_asset(target)
-        if not isinstance(seq, unreal.AnimSequence) or seq.get_editor_property("skeleton") != mesh.get_editor_property("skeleton"):
-            raise Stop(f"{target} exists already and is something else. Choose another folder or a --prefix")
-    else:
-        factory = unreal.AnimSequenceFactory()
-        factory.set_editor_property("target_skeleton", mesh.get_editor_property("skeleton"))
-        seq = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, folder.rstrip("/"), unreal.AnimSequence, factory)
+    folder = folder.rstrip("/")
+    seq = sequence(folder, name, mesh.get_editor_property("skeleton"), fps)
     rest = rest_of(seq, mesh)
     frames, size = put_on(turns, places, rest)
     driven = [b for b in rest if b in turns or b in COPIES or re.fullmatch(r"(spine|neck)_\d+", b)]
@@ -311,7 +336,7 @@ def write(path, mesh, folder, prefix="", export=None):
     root = keys["root"]
     moves = max(math.dist(p, root[0][0]) for p in root[0]) > 1 or min(abs(dot(q, root[1][0])) for q in root[1]) < .9999
     seq.set_editor_property("enable_root_motion", moves)
-    assets.save_loaded_asset(seq, False)
+    unreal.EditorAssetLibrary.save_loaded_asset(seq, False)
 
     cm = deg = 0                                          # read it back out of Unreal
     options = unreal.AnimPoseEvaluationOptions()
@@ -323,7 +348,7 @@ def write(path, mesh, folder, prefix="", export=None):
             cm = max(cm, math.dist(xyz(t.translation), whole[i][1][b]))
             deg = max(deg, 2 * math.degrees(math.acos(min(1, abs(dot(unit(xyz(t.rotation)), whole[i][0][b]))))))
     end = add(places["root"][-1], places["root"][0], -1)
-    say(f"WROTE  {target}: {n - 1} frames at {fps} fps on {mesh.get_name()}, " + (f"root motion on ({end[1] * size:.0f} cm to the front)" if moves else "it stays on the spot"))
+    say(f"WROTE  {folder}/{name}: {n - 1} frames at {fps} fps on {mesh.get_name()}, " + (f"root motion on ({end[1] * size:.0f} cm to the front)" if moves else "it stays on the spot"))
     say(f"  read back: at most {cm:.2f} cm and {deg:.1f} degrees from the clip" + ("" if cm < .5 and deg < 1 else ". THAT IS TOO MUCH, look at it before you use it"))
     if "index_01_l" not in turns:
         say("  this clip was made before version 1.5 and has no fingers. Build it again with the newest motion.py")
