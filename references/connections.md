@@ -65,9 +65,13 @@ Epic ships its own server, the **Unreal MCP** plugin (`ModelContextProtocol`). E
 | Nearly everything | `editor_toolset.toolsets.python_scripting.PythonScriptingTools.execute_python` | `{"script": {"content": "<python>"}}` |
 | Import a clip, for a character with other bone names | `EditorToolset.SkeletalMeshToolset.ImportFile` | `{"folderPath": "/Game/Anim/Proto", "assetName": "SK_jab", "sourceFile": "C:/clips/jab.glb", "bReplaceExisting": false, "bSave": true}` |
 
-**Rules for `execute_python`**
+**Rules for `execute_python`** (all of them: `read_me` in the same toolset)
+- Every call starts empty: names from the call before are gone.
 - Imports at the top only. One inside a function is refused.
+- Whatever would make the editor stand still is refused as well: `time.sleep`, `subprocess.run`, web requests.
 - The value of the last line is what comes back. `print` only goes to the log.
+- Not sure of a name in `unreal`? `search_symbols` and `get_symbol`, also in this toolset, show what this very editor has.
+- The answer `Not run: the Unreal Editor is running a slow task` is no fault. Nothing has happened yet. Wait a few seconds, then send the same call again.
 - Look whether an asset exists before you create it. For a name that is taken, Unreal can ask in a window, and the call then waits until somebody answers.
 - Calls longer than about 2 minutes can time out in Claude Code.
 
@@ -101,13 +105,15 @@ to_unreal.report(["C:/clips/cross_punch.glb", "--mesh", "/Game/Characters/Hero/S
 
 Unreal 5.9 can run NVIDIA Kimodo in Sequencer, on the user's own character. Epic calls it GaiA and marks it Experimental; the plugins are *AnimGenOffline* and *Kimodo*. It takes target poses, so it can fill in the movement between the key poses of a clip without leaving the editor. The names below are from [Epic's page](https://dev.epicgames.com/documentation/unreal-engine/API/Plugins/AnimGenOffline/UAnimGenOfflineScriptingSubsyste-). **This set has not tried them yet**, so make one call at a time and read every answer. The files from the `kimodo` skill are the other way, and they do not need the editor.
 
-The user has to set it up: enable both plugins, and give Unreal their own Hugging Face token with access to Llama 3 8B Instruct. The first generation downloads the models.
+The user has to set it up:
+- Enable both plugins and restart. Unreal then fetches about 66 Python packages into the project's `Intermediate` folder, PyTorch with its 3.3 GB among them. The first start takes several minutes (seen in 5.9).
+- Give Unreal their own Hugging Face token with access to Llama 3 8B Instruct. The first generation downloads the models.
 
-Everything is on `unreal.get_editor_subsystem(unreal.AnimGenOfflineScriptingSubsystem)`:
+Everything is on `unreal.get_editor_subsystem(unreal.AnimGenOfflineScriptingSubsystem)`. The same functions are listed as tools, in `AnimGenOffline.AnimGenOfflineScriptingSubsystem` and `Kimodo.KimodoScriptingSubsystem`.
 
-1. Import the clip and retarget it to their character, as above.
+1. Put the clip on their character, as above.
 2. `open_or_create_level_sequence`, then `add_character` with their mesh and the Kimodo generator (`list_pose_generator_classes` gives its name). `set_section_duration`: a second more than the clip before it, half a second after it. `set_anim_description`: one sentence.
-3. For every key pose: read it from the retargeted clip with `unreal.AnimPoseExtensions.get_anim_pose_at_frame` and `get_bone_pose`, make a target with `add_target_pose_keys`, and set it with `set_target_pose_bone_transforms`. Read it back with `get_targets`.
+3. For every key pose: read it from that sequence with `unreal.AnimPoseExtensions.get_anim_pose_at_frame` and `get_bone_pose`, make a target with `add_target_pose_keys`, and set it with `set_target_pose_bone_transforms`. Read it back with `get_targets`.
 4. `set_pose_generator_properties` with up to 8 variations, `generate_animations_async`, then `get_generation_status`. `get_target_errors` says how far the result is from each pose.
 5. `export_all_variations` makes one sequence per take. Export them to `.glb` and compare them with `scripts/kimodo.py best <folder> --clip clip.json`. Files like these are ranked, not repaired, so look at the wrists first.
 
@@ -133,12 +139,14 @@ Llama cannot load Claude skills, but Unreal 5.9 has its own skill folder that an
 - `scripts/to_unreal.py`
 - the folder `references/examples/`
 
+Unreal then lists it by itself, as `/Skills/Project/game-anim` (seen in 5.9).
+
 **Connect the model.** Llama needs a program between it and Unreal that can call tools *and* run a terminal command, such as OpenCode, Cline or Kilo Code, pointed at `http://127.0.0.1:8000/mcp` (Streamable HTTP).
 - Use a 70B Llama 3.3, Llama 4 or larger where possible. Meta's tool-calling guidance covers these; small ones often invent tools.
 - Give it a long context. Local servers often default to a short one that silently drops the instructions. 32k tokens or more is a sensible start, with the same number in the client.
 - Turn parallel tool calls off. Unreal runs one at a time.
 - Enable only the toolsets needed (Editor Toolset) instead of All Toolsets. Fewer choices, fewer wrong ones.
-- Start each animation in a fresh chat with: *"Read the game-anim skill, then follow it. Create: ..."* If it cannot find the skill, have it open `Skills/game-anim/SKILL.md` as a file.
+- Start each animation in a fresh chat with: *"Read the game-anim skill, then follow it. Create: ..."* If it cannot find the skill, have it call `GetSkills` in `ToolsetRegistry.AgentSkillToolset` with `{"skillPaths": ["/Skills/Project/game-anim"]}`, or open `Skills/game-anim/SKILL.md` as a file.
 - Llama 3.3 reads text only and cannot see the preview pictures. A person has to look at them.
 
 **Good split:** let Claude or the user agree the brief, and let Llama do the building and importing. Local models follow exact steps better than they plan.

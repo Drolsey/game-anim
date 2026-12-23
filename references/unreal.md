@@ -4,7 +4,7 @@ What is written here was tried in UE 5.9. Facts marked (docs) are from Epic's do
 
 ## Onto a mannequin: one line
 
-Does the character have the bone names of Unreal's own mannequins (UEFN, Manny, Quinn, UE4, MetaHuman)? Then `scripts/to_unreal.py` writes the clip straight onto it. There is nothing to import or to retarget, and the wrists, fists and feet stay as you made them. Read back out of Unreal, every bone of 17 clips sat within 0.01 cm and 0.2 degrees of its place, on the UEFN, Manny and UE4 mannequins.
+Does the character have the bone names of Unreal's own mannequins (UEFN, Manny, Quinn, UE4, MetaHuman)? Then `scripts/to_unreal.py` writes the clip straight onto it. There is nothing to import or to retarget, and the wrists, fists and feet stay as you made them. Read back out of Unreal, every bone of 32 sequences sat within 0.01 cm and 0.2 degrees of its place, on the UEFN, Manny and UE4 mannequins.
 
 1. Edit > Plugins: turn on *Python Editor Script Plugin*, and restart if Unreal asks for it.
 2. Type this into the console at the bottom of the editor, with full paths. For the path of the mesh, right-click the character's skeletal mesh > Copy Reference.
@@ -105,25 +105,22 @@ unreal.EditorAssetLibrary.save_loaded_asset(montage)
 montage.get_play_length()
 ```
 
-**A retarget** of an imported clip, for a character with other bone names. It does what the *Retarget Animations* window does, then switches root motion on.
+**A retarget** of an imported clip, for a character with other bone names. It does what the *Retarget Animations* window does, then switches root motion on. The rigs and the retargeter are made for the first clip, and later clips use them again.
 
 ```python
 import unreal
 clip = "/Game/Anim/Proto/jab/SkeletalMeshes/SK_jab"
 hero = "/Game/Characters/Hero/SKM_Hero"
 folder = "/Game/Anim/Retarget"
-tools, assets = unreal.AssetToolsHelpers.get_asset_tools(), unreal.EditorAssetLibrary
-
-def asset(name, kind, factory):
-    path = f"{folder}/{name}"
-    return unreal.load_asset(path) if assets.does_asset_exist(path) else tools.create_asset(name, folder, kind, factory)
-
+tools, assets, batch = unreal.AssetToolsHelpers.get_asset_tools(), unreal.EditorAssetLibrary, unreal.IKRetargetBatchOperation
 source, target = unreal.load_asset(clip), unreal.load_asset(hero)
-rigs = [asset(name, unreal.IKRigDefinition, unreal.IKRigDefinitionFactory()) for name in ("IK_clip", "IK_hero")]
-way = asset("RTG_clip_hero", unreal.IKRetargeter, unreal.IKRetargetFactory())
-batch = unreal.IKRetargetBatchOperation
-batch.auto_generate_retarget_assets(source, target, rigs[0], rigs[1], way)
-made = batch.duplicate_and_retarget([assets.find_asset_data(clip + "_Anim")], source, target, way, suffix="_hero", target_path=folder)
+if assets.does_asset_exist(folder + "/RTG_clip_hero"):
+    way = unreal.load_asset(folder + "/RTG_clip_hero")
+else:
+    way = tools.create_asset("RTG_clip_hero", folder, unreal.IKRetargeter, unreal.IKRetargetFactory())
+    rigs = [tools.create_asset(name, folder, unreal.IKRigDefinition, unreal.IKRigDefinitionFactory()) for name in ("IK_clip", "IK_hero")]
+    batch.auto_generate_retarget_assets(source, target, rigs[0], rigs[1], way)
+made = batch.duplicate_and_retarget([assets.find_asset_data(clip + "_Anim")], source, target, way, suffix="_hero", target_path=folder, overwrite_existing_files=True)
 seq = unreal.load_asset(str(made[0].package_name))
 unreal.AnimationLibrary.set_root_motion_enabled(seq, True)
 assets.save_directory(folder)

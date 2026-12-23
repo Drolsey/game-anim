@@ -12,7 +12,7 @@ You build animations by writing key poses in a JSON file. The script `motion.py`
 1. Do one step at a time. Wait for each result before the next step.
 2. Use only tools that exist. Find them with `list_toolsets`, then read their arguments with `describe_tools`. Never guess a tool name.
 3. Say a step worked only after you have read the result back.
-4. If the same step fails twice, stop. Tell the user the exact error and what you tried.
+4. If the same step fails twice, stop. Tell the user the exact error and what you tried. One answer is not an error: `the Unreal Editor is running a slow task`. Send the same call again a little later.
 5. Never overwrite or delete the user's assets. Put new ones in `/Game/Anim/Proto`.
 
 ## Choose the job

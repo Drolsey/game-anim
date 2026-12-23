@@ -100,7 +100,8 @@ No import, no IK Rig, no Retargeter. Run it again after a change and the sequenc
 
 Tested:
 
-- In Unreal 5.9, on the UEFN, Manny and UE4 mannequins: `to_unreal.py` with 17 clips. Read back out of Unreal, every bone sat within 0.01 cm and 0.2 degrees of its place. Importing and retargeting works too, but is less exact: hands up to 12 degrees and joints up to 10 cm off.
+- In Unreal 5.9, on the UEFN, Manny and UE4 mannequins: 32 sequences from `to_unreal.py`. Read back out of Unreal, every bone sat within 0.01 cm and 0.2 degrees of its place. Importing and retargeting works too, but is less exact: hands up to 12 degrees and joints up to 10 cm off.
+- The live connection to Unreal 5.9: every code example of the guides, sent exactly as it stands there. Unreal also finds the Llama version and lists it as a skill of the project.
 - Building and measuring clips. The `.glb` files pass the Khronos validator, and in Blender 5.3 every bone lands where the script put it.
 - The joint and hit checks: 20 motion-captured strikes pass all of them, and each fault is noticed when it is put into a good clip. Of 33 captured kicks, 31 pass the kick checks. The other two are a jumping knee and a flying twist.
 - The eleven strikes, the five kicks, both combos, the loops, the hand poses and the poses in the joint guide, on a mannequin.
