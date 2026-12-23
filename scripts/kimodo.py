@@ -321,10 +321,10 @@ def handed(clip, frames=None):
 
 def look(clip, path, W=None, P=None):
     """Measure a take, or a clip that is only known by its poses."""
-    fps, w = clip.get("fps", FPS), clip.get("weapon")
+    fps = clip.get("fps", FPS)
     if W is not None:
         write_glb(path, {"name": Path(path).stem, "fps": fps}, W, P)
-    return measure(path, False, fps, clip.get("events", {}), w and (w.get("hand", "r"), w.get("length", 90)))
+    return measure(path, False, fps, clip.get("events", {}), clip.get("weapon"))
 
 
 def send(path, text, out=None, takes=8, seed=1, frames=None):
