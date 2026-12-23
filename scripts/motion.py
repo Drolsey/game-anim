@@ -239,8 +239,8 @@ def join(clip, chans, path):
             new = keys | {0: (start, keys.get(0, (0, "smooth"))[1])} | ({n: (end, "smooth")} if returns else {})
         else:
             new = keys | {f: (shifted(keys[f][0], first[c], start), keys[f][1]) for f in lead} | {f: (shifted(keys[f][0], last[c], end), keys[f][1]) for f in tail}
-            if c in ("hips", *feet):                  # on the way to a key that stays they bend towards it. What stays: the body at the hits, a foot that stands somewhere else, a kick
-                known = [f for f in order if f in lead or f in tail or f == order[-1] or (lo <= f <= hi if c == "hips" else not .5 < keys[f][0][2] < 15)]
+            if c in ("root", "hips", *feet):          # on the way to a key that stays they bend towards it. What stays: the body at the hits, a foot that stands somewhere else, a kick
+                known = [f for f in order if f in lead or f in tail or f == order[-1] or (not .5 < keys[f][0][2] < 15 if c in feet else lo <= f <= hi)]
                 by = np.transpose([np.subtract(new[f][0], keys[f][0]) for f in known])
                 new |= {f: (np.add(keys[f][0], [np.interp(f, known, d) for d in by]).tolist(), keys[f][1]) for f in order if f not in known}
             if returns and not tail:
@@ -396,13 +396,13 @@ FACING = np.array([[-.59, -.16, .15], [-.85, -.40, .26], [.34, -1.04, .55], [.06
 ROLL, TO_PALM, TO_BACK, TO_THUMB, TO_LITTLE = 80, 60, 55, 20, 30
 
 
-def soften(y, lam, loop=False, keep=()):
-    """The smoothest curve that stays close to y (least jerk). More lam is smoother. Frames in keep hardly move."""
+def soften(y, lam, loop=False, keep=(), hold=60):
+    """The smoothest curve that stays close to y (least jerk). More lam is smoother. Frames in keep hardly move, and with a big hold not at all."""
     n = len(y)
     if n < 5:
         return y
     w = np.ones((n, 1))
-    w[list(keep)] = 60
+    w[list(keep)] = hold
     if loop:                                          # the last frame is the first one again, so close the circle
         D = sum(c * np.roll(np.eye(n - 1), i, 1) for i, c in enumerate((-1, 3, -3, 1)))
         x = np.linalg.solve(np.diag(w[1:, 0]) + lam * D.T @ D, w[1:] * y[1:])
@@ -1267,14 +1267,14 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
              f"height {hips[:, 1].min() * 100:.0f} to {hips[:, 1].max() * 100:.0f} cm")
     slope = lambda a: np.ptp(np.degrees(np.arcsin(np.clip(unit(X[:, B[f"{a}_r"]] - X[:, B[f"{a}_l"]])[:, 1], -1, 1))))
     seesaw = slope("upperarm") if {"upperarm_l", "upperarm_r"} <= set(B) else None
-    treadmill = []
+    treadmill, stands = [], {}
     for s in "lr":
         b = B.get(f"ball_{s}", B[f"foot_{s}"])
         p, floor = X[:, b] * 100, rest[b, 1, 3] * 100
         if p[:, 1].min() - floor < -1.5:
             bad.append(f"THROUGH THE FLOOR  foot_{s} sinks {floor - p[:, 1].min():.0f} cm at f{int(p[:, 1].argmin())}")
         lowest = p[:, 1].min() if abs(p[:, 1].min() - floor) < 6 else floor      # retargeted clips often hover a little
-        down = spans((p[:, 1] < lowest + 2) & (abs(np.gradient(p[:, 1])) * fps < 20))   # low and not peeling off
+        down = stands[s] = spans((p[:, 1] < lowest + 2) & (abs(np.gradient(p[:, 1])) * fps < 20))   # low and not peeling off
         R.append(f"foot_{s} on the ground: " + (", ".join(f"f{a}-f{z}" for a, z in down) or "never"))
         for a, z in down:
             slide = flat(p[a:z + 1] - p[a])
@@ -1383,6 +1383,15 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
         gap, far = flat(hips - X[:, B["root"]]) * 100, 75 if any(hits and not limb.startswith("hand") for limb, _, _, hits, _ in landed) else 40      # captured kicks throw the hips up to 69 cm ahead
         if gap.max() > far:
             bad.append(f"ROOT LEFT BEHIND  hips are {gap.max():.0f} cm from the root bone at f{int(gap.argmax())}: the capsule will not follow. Key the root, or accept an in-place clip.")
+        # while the game blends in or out, standing feet slide as far as the root is from where it starts or ends, on average over the blend
+        for a, z, end, still, text in ((0, round(.1 * fps), 0, round(.07 * fps), "leaves in the first {} frames, while the game still blends in"),
+                                       (n - round(.2 * fps), n, n, n - round(.26 * fps), "still moves in the last {} frames, while the game blends out already")):
+            if loop or n < fps / 2 or not all(any(i <= a and z <= j for i, j in stands[s]) for s in "lr"):
+                continue
+            away = flat(X[a:z + 1, B["root"]] - X[end, B["root"]]) * 100
+            slip = (away[1:] + away[:-1]).mean() / 2
+            if slip > 1:
+                bad.append(f"ROOT DRAGS THE FEET  the root {text.format(z - a)}. Feet that stand there slide {slip:.0f} cm: key the root at its {'last' if end else 'first'} place on f{still} as well")
     R.append((f"shoulder line tips {seesaw:.0f} deg up and down, " if seesaw is not None else "") + f"hip line {slope('thigh'):.0f}" + (" (captured strikes: 16-54 and 6-39)" if any(q[3] for q in landed) else ""))
     R += lines
     if seesaw is not None and seesaw < 6 and any(q[4] for q in landed):
@@ -1569,7 +1578,7 @@ def build(path, outdir, stepped=False):
     w, ev = clip.get("weapon"), clip.get("events", {})
     R, bad, data = measure(out + ".glb", clip.get("loop", False), clip.get("fps", 30), ev, w and (w.get("hand", "r"), w.get("length", 90)))
     if stepped:                                       # held poses jump by design, so only pose faults mean anything here
-        bad, notes = ([b for b in x if not b.startswith(("POP", "FOOT SLIDE", "ARM LEADS", "EVERYTHING", "SOFT HIT", "HIT WINDOW MISSES", "SPINNING", "ELBOW FLIPS", "KNEE JUMPS", "ROBOT STOPS", "OVER-TWIST", "ROOT LEFT"))] for x in (bad, notes))
+        bad, notes = ([b for b in x if not b.startswith(("POP", "FOOT SLIDE", "ARM LEADS", "EVERYTHING", "SOFT HIT", "HIT WINDOW MISSES", "SPINNING", "ELBOW FLIPS", "KNEE JUMPS", "ROBOT STOPS", "OVER-TWIST", "ROOT "))] for x in (bad, notes))
     pictures(data, out, sorted({k["frame"] for k in clip["keys"]}), {k["frame"]: k.get("name", "") for k in clip["keys"]}, ev)
     return R, bad, notes, out
 
@@ -1886,6 +1895,11 @@ def flow_tests(run, tmp):
     past = (now[-1] - now[-12:]).max() / 50
     assert abs(now[-1] - before[-1]) < .5 and .03 < past < .15 and (before[-1] - before[-12:]).max() < .1, f"the chest runs {past * 100:.0f}% past its last pose"
 
+    # a root that moves while the game blends drags standing feet along
+    for places, end in ({0: 0, 12: 30, 30: 30}, "first"), ({0: 0, 10: 0, 30: 30}, "last"), ({0: 0, 2: 0, 22: 30, 30: 30}, None):
+        said = [b for b in run("root", keys=[{"frame": f, "pose": {"root": [x, 0]} | (guard if not f else {})} for f, x in places.items()], **plain | {"length": 30})[1] if "ROOT DRAGS" in b]
+        assert len(said) == (end is not None) and all(end in b for b in said), (places, said)
+
     # shoulders tip towards the lower hand unless told otherwise, the same way on both sides, and a stepping leg lets its hip drop
     def tips(low, high, **pose):
         X, _, B, *_ = load(run("tip", keys=[{"frame": 0, "pose": {"foot_l": [20, -12, 14], f"hand_{low}": [30, 20 if low == "r" else -20, -40], f"hand_{high}": [30, 20 if high == "r" else -20, 30]} | pose}], **plain | {"life": "ready"})[3])
@@ -1969,6 +1983,7 @@ def stance_tests(tmp):
         assert off[same].max() < 2 and turned_[same].max() < 8, f"{name}: the stance moves {NAMES[same[int(off[same].argmax())]]} {off[same].max():.1f} cm at the hit, or turns {NAMES[same[int(turned_[same].argmax())]]} {turned_[same].max():.0f} deg"
         steps = [at(f"ball_{s}") for s in "lr" if f"_{s}" != kicks]
         assert abs(new[12, steps[0], 2] - own[12, steps[0], 2]) < 1 and np.diff(new[:, steps, 2], axis=0).min() > -1, f"{name}: the front foot must land where it did, and no foot may go back"
+        assert (new[-1, 0, 2] - new[12:, 0, 2]).max() < 3, f"{name}: after the hit the root goes back {(new[-1, 0, 2] - new[12:, 0, 2]).max():.0f} cm too far and forward again"
         assert name == "shove" or not build(tmp / f"{name}.json", tmp)[1], f"{name} has problems when it starts from the stance"
 
     for name in ("cross_punch", "side_kick", "thrust"):      # nothing may change if it already starts from there

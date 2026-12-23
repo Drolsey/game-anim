@@ -54,11 +54,11 @@ Every strike below stands on the same step, give or take a few cm, so you can sw
 | Hips | 0 | 8 | 28 | 44 | 50 | 50 | 46 |
 | Front foot | 40, leaves at 3 | | 80, up 4, toes up 14 | 86, flat | 86 | 86 | 86 |
 | Back foot | -34 | heel up 20 | -30, up 3, heel 48 | -14, up 5, heel 56 | 0, up 4, heel 44 | 12, down, heel 26 | 12 |
-| `root` | 0, to frame 2 | | | | 44 | | 46 |
+| `root` | 0, to frame 2 | | | | 44 | | 46, from frame 17 |
 
 **In place:** take out every foot and `root` key after frame 0. Move the hips to -2, 8, 14, 17, 15 and back to 0 on those frames, and let the back foot pivot on its toes (heel up 20, 44, 54, 50, 34, then 12). A jab, a cross and a body shot need nothing else. In the others, clear what the checker reports. The hips often want to be a few cm lower.
 
-End on the first pose, with one travel added to the hips, both feet and `root`. Then any strike with the same guard can follow any other.
+End on the first pose, with one travel added to the hips, both feet and `root`. Then any strike with the same guard can follow any other. `root` waits for the first 2 frames and is on its last place 8 frames before the end, because feet that stand slide with it while the game blends.
 
 ## From the stance and back
 
@@ -140,5 +140,6 @@ The clip carries the body. The other half of an impact happens in the game, on t
 | EVERYTHING AT ONCE | The same. Let the hips set off while the arm is still going back |
 | LEVEL SHOULDERS | Leave `tilt` out of `chest_rot`, or let one shoulder drop in the load and the other at the hit |
 | ARM ONLY | Change everything it names. Two of them together make a statue with a moving arm |
+| ROOT DRAGS THE FEET | Key `root` on the frame it names too, at the same place as on the first or the last frame |
 
 SOFT HIT needs a `hit_start` event. A spell, a throw or a slow push may be soft on purpose: then say so.

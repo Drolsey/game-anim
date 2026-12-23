@@ -137,7 +137,7 @@ assets.save_directory(folder)
 - When the player stops after one hit, stop the montage as well. If the stance only blends over it, the rest of the combo plays on underneath, and its root motion keeps walking the character forward (seen in 5.9).
 - A **Notify State** for the hit window, the combo window and the cancel window. A single notify is only a moment, and a slow frame can step over it.
 - Set Montage Tick Type to **Branching Point** for notifies that change gameplay. It is frame-accurate; the default Queued is cheaper and slightly late (docs).
-- Short blend in for player attacks (0.05-0.1 s). A long one hides the wind-up. Blend out 0.15-0.25 s.
+- Short blend in for player attacks (0.05-0.1 s). A long one hides the wind-up. Blend out 0.15-0.25 s. Clips of this set fit both: their root waits meanwhile, so the feet do not slide.
 - Start the hit trace from the weapon's last position to its current one, not just where it is now.
 
 **Root motion**

@@ -70,7 +70,7 @@ Leave `--clip` and `--sent` out for takes from a prompt. Every take is put on th
 
 - **FOOT SLIDE, POP** that are left are in the take itself. Use another take, or a new seed.
 - **With a clip:** a SOFT HIT or a weak pose is yours, so fix it in the clip and run `best` again. The same goes for timing: move the keys, and the takes stretch along ("a longer wind-up" does not need Kimodo again). It is the number of poses that has to stay the same. The list says how far each take was off before it was pulled to them. Past about 30 cm, make new takes.
-- **Without a clip:** the root follows the hips over the ground and does not turn. `--first 32 --last 80` cuts the part you want, and `--hands fist` (or `grip`, `open` and the others) poses the fingers. **possible hits** lists where a hand speeds up. Match each to a strike on the sheet, because a wind-up can also be fast. Set the hit window about one frame either side, 50 ms or more.
+- **Without a clip:** the root follows the hips over the ground, waits where both feet stand at the start or the end, and does not turn. `--first 32 --last 80` cuts the part you want, and `--hands fist` (or `grip`, `open` and the others) poses the fingers. **possible hits** lists where a hand speeds up. Match each to a strike on the sheet, because a wind-up can also be fast. Set the hit window about one frame either side, 50 ms or more.
 
 To see a take as Kimodo made it, use `scripts/motion.py check take.bvh`. ROOT LEFT BEHIND is normal there. Of 26 real takes from prompts, 7 had a BROKEN WRIST or a SPINNING HAND. `best` repaired all of them.
 

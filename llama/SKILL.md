@@ -87,7 +87,7 @@ Positions are `[forward, right, up]` in cm. Left side is negative right.
 | `blade_r` | Direction the weapon points | `[1, 0, 0]` is forward |
 | `wrist_r` | Bends an empty hand a little: `{"bend": 10}` to the palm, `-10` to the back | -10 to 15 |
 | `elbow_r` | Direction the elbow points | Leave it out. For a hook use `[-0.3, 1, 0.1]`, then `null` at the next key |
-| `root` | Ground position of the character | Moves with the hips |
+| `root` | Ground position of the character | Moves with the hips. It waits for the first 2 frames, and reaches its last place 8 frames before the end |
 
 - **An attack uses the whole body.** Keep the foot, hip and chest keys from the example and scale them down for a light move. Do not delete them.
 - **Do not change the 3 frames before the hit.** The strike examples have a key named `load`, then `fire` one frame before the hit, then `hit`. In `fire` the hips are already moving and the hand is still back. That gives the hit its power. In a kick it is 2 frames, from the key `fold` to `hit`: the knee is up and the foot is still back. For a longer wind-up, add the same number to every frame from 3 on, to `length` and to the events.
@@ -151,6 +151,7 @@ It needs Python with numpy and Pillow. If you have no terminal tool, give the us
 | NEEDS A BREAKDOWN | Add a hand key between the two frames |
 | LOOP POPS | Make the last key equal the first plus the travel |
 | ROOT LEFT BEHIND | Add `root` keys that follow the hips |
+| ROOT DRAGS THE FEET | Add a `root` key on the frame it names. If it says *last place*, copy the numbers of the last `root` key, otherwise those of the first |
 
 Then ask the user to open the `.gif` in `out` and say if it looks right.
 
