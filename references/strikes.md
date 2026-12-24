@@ -1,6 +1,6 @@
 # How to make a hit land
 
-Read this page before any attack, and [kicks.md](kicks.md) as well before a kick. A hit looks soft when the arm does it alone, when it opens at an even pace, or when it stops short of the target. Contents: [What a hard hit measures](#what-a-hard-hit-measures) · [The five poses](#the-five-poses) · [The step](#the-step) · [Eleven strikes](#eleven-strikes-to-start-from) · [Combos](#combos) · [Weapons and heavy hits](#weapons-and-heavy-hits) · [What the game adds](#what-the-game-adds) · [Messages](#messages)
+Read this page before any attack, and also [kicks.md](kicks.md) before a kick or [weapons.md](weapons.md) before anything with a weapon. A hit looks soft when the arm does it alone, when it opens at an even pace, or when it stops short of the target. Contents: [What a hard hit measures](#what-a-hard-hit-measures) · [The five poses](#the-five-poses) · [The step](#the-step) · [Eleven strikes](#eleven-strikes-to-start-from) · [Combos](#combos) · [Weapons and heavy hits](#weapons-and-heavy-hits) · [What the game adds](#what-the-game-adds) · [Messages](#messages)
 
 ## What a hard hit measures
 
@@ -91,7 +91,7 @@ Each one is a finished clip, free of problems and checked on a mannequin. **Copy
 | [Overhand](examples/overhand.json) | 78, 77 | 46, -20 | 80, -44 | 12, 42 | `[-34, 30, 2]` `[6, 38, 34]` `[66, 4, 10]` | The fist goes over the top, and the chest falls after it |
 | [Shove, both hands](examples/shove.json) | 76, 78 | 14, -3 | 24, -10 | -4, 34 | `[-3, 25, -15]` `[15, 22, -9]` `[62, 11, 3]` | Hardly any turn: the step and the lean do the work. The fingers spread and the wrists give |
 | [Slash](examples/slash.json) | 79, 77 | 43, -20 | 84, -32 | 8, 22 | `[-22, 32, 20]` `[14, 46, 12]` `[66, 10, -6]` | Hand high and back. The blade still points up one frame before it lands, then cuts through to the far side |
-| [Backhand cut](examples/backhand.json) | 78, 79 | -28, 18 | -68, 8 | 16, 20 | `[4, -34, 6]` `[24, -36, 6]` `[52, 20, -4]` | Wound up across the body, which takes 3 frames more: load at 8, hit at 11 |
+| [Backhand cut](examples/backhand.json) | 78, 79 | -28, 18 | -68, 8 | 16, 18 | `[6, -34, 14]` `[28, -22, -2]` `[52, 20, -18]` | Wound up across the body, which takes 3 frames more: load at 8, hit at 11 |
 | [Thrust](examples/thrust.json) | 77, 75 | 42, -20 | 80, -40 | 8, 30 | `[-14, 25, -8]` `[9, 48, -18]` `[70, 10, -6]` | The point faces the target all the way, and the free arm opens behind |
 
 To mirror a strike, swap `l` and `r` and change the sign of every *right* number, `tilt` and `turn`.
@@ -112,6 +112,7 @@ To mirror a strike, swap `l` and `r` and change the sign of every *right* number
 - **The feet keep going.** The jab steps, the cross stands and pushes off its back foot, the hook steps again. Three big steps in a row would look like fencing.
 - **The last hit is the biggest:** the lowest load, the widest swing and the longest settle. Hits of equal size look like a machine.
 - **A kick needs a little longer.** [kick_combo.json](examples/kick_combo.json) puts a low kick behind the same three punches, 11 frames after the hook. The front foot steps and turns out while the hook is still swinging through, and then the [kick](kicks.md) goes as it does alone.
+- **With a sword** the same rules hold, and the blade needs a way round between two cuts: [katana_combo.json](examples/katana_combo.json), four cuts with two hands ([how](weapons.md#combos)).
 
 Name the windows `hit1_start`, `hit1_end`, `hit2_start` and so on, and every hit is measured by itself.
 
@@ -119,8 +120,8 @@ For one hit per button press, cut the clip just after each follow-through, at fr
 
 ## Weapons and heavy hits
 
-- **The blade trails the hand.** It still points up and back one frame before the hit, and passes the hand after it. Then the tip is by far the fastest part: over 50 m/s in the slash.
-- **Two hands on one handle** keep the arms bent and slow them down. In the two examples the hands reach 14-15 m/s and the elbows stay 48 degrees from straight. There was no captured swing of this kind to measure, so the checker is more lenient with weapons.
+- **The blade trails the hand,** or it slaps instead of cutting. It still points to the side it comes from one frame before the hit, is 15-30 degrees behind at the hit, and passes the hand after it. Then the tip is by far the fastest part: 50-70 m/s in the examples. [weapons.md](weapons.md) has the poses for a cut in every direction, with one hand and with two.
+- **Two hands on one handle** keep the arms bent and slow them down. In the three examples the hands reach 14-19 m/s, and at most hits the elbow stays 30-50 degrees from straight. There was no captured swing of this kind to measure, so the checker is more lenient with weapons.
 - **Heavy is not slow.** Give it a longer wind-up and a longer settle, and keep the last 3-5 frames just as fast. The contrast is what reads as weight. See [greatsword_heavy.json](examples/greatsword_heavy.json) and [ogre_slam.json](examples/ogre_slam.json).
 - **To give a strike from the table a longer wind-up,** move every key from frame 3 on, and the events, later by the same number of frames. Never stretch the three frames before the hit.
 
@@ -142,4 +143,4 @@ The clip carries the body. The other half of an impact happens in the game, on t
 | ARM ONLY | Change everything it names. Two of them together make a statue with a moving arm |
 | ROOT DRAGS THE FEET | Key `root` on the frame it names too, at the same place as on the first or the last frame |
 
-SOFT HIT needs a `hit_start` event. A spell, a throw or a slow push may be soft on purpose: then say so.
+For the messages about blades, handles and arms in the body, see [weapons.md](weapons.md#messages). SOFT HIT needs a `hit_start` event. A spell, a throw or a slow push may be soft on purpose: then say so.

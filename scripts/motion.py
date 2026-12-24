@@ -1,16 +1,17 @@
 """Turn key poses into a skinned .glb, and measure any humanoid .glb or .bvh clip.
 
   python motion.py build clip.json [-o outdir] [--stepped]   key poses -> .glb + preview + report
-  python motion.py check clip.glb  [-o outdir] [--loop] [--weapon r:90] [--fps 30]   (or clip.bvh, in centimetres)
+  python motion.py check clip.glb  [-o outdir] [--loop] [--hits 9,24] [--weapon r:90] [--fps 30]   (or clip.gltf, or clip.bvh in centimetres)
   python motion.py selftest
 
 Clip format: ../references/clip-format.md. Needs numpy and Pillow.
 Maths runs in glTF space: metres, Y up, +Z forward, +X = the character's LEFT.
 """
-import argparse, json, struct, sys
+import argparse, base64, json, struct, sys
 from functools import lru_cache
 from itertools import takewhile
 from pathlib import Path
+from urllib.parse import unquote
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -294,6 +295,96 @@ def curve(keys, length, loop, stepped=False, carry=0):
     return out
 
 
+# ---------- a blade on its way ----------
+def finer(X, D, k):
+    """The clip with k times as many frames, filled in between them as an engine does. X: [frame, joint, xyz], D: a turn for each."""
+    t = np.arange(k * (len(X) - 1) + 1) / k
+    i = np.minimum(t.astype(int), len(X) - 2)
+    u = t - i
+    a, _, b = np.linalg.svd(D[i] + u[:, None, None, None] * (D[i + 1] - D[i]))
+    return X[i] + u[:, None, None] * (X[i + 1] - X[i]), a @ b
+
+
+# A weapon that goes further ahead than STAB, as a share of its way, is a stab and has no edge to lead. A cut more than AIM degrees off its edge is asked for again,
+# and then the edge counts more. PULL: how much at first, how much then, and how much if that turns the blade away from where it should point.
+STAB, AIM, PULL = .4, 20, (9, 30, 14)
+
+
+def cutting(grip, blade, edge, long, hits, step):
+    """How the edge meets each cut. A fast blade turns by 60 degrees or more from one frame to the next, so this wants a clip with step times as many frames.
+
+    hits: (first frame, last frame) of each. Returns for each of them the top speed of the tip (m per frame), how much of the way goes along the blade (a stab is
+    near 1), how far the edge is off the way the blade travels (degrees), and that way: one direction per frame in between, at right angles to the blade."""
+    go = np.diff(grip + blade * long, axis=0) * step
+    mid, speed = unit(blade[1:] + blade[:-1]), norm(go)
+    ahead = (go * mid).sum(-1)
+    way = unit(go - ahead[:, None] * mid)
+    off = np.degrees(np.arccos(np.clip((way * unit(edge[1:] + edge[:-1])).sum(-1), -1, 1)))
+    out = []
+    for a, z in hits:
+        part = np.arange(max(0, (a - 1) * step), min(len(go), (z + 1) * step))
+        part = part[speed[part] > .6 * speed[part].max()]
+        mean = lambda v: np.average(v[part], weights=speed[part])
+        out.append((speed[part].max(), mean(ahead / np.maximum(speed, 1e-9)), mean(off)))
+    return out, way, speed
+
+
+def sharpen(edge, blade, hits, cuts, way, speed, line, step, pace):
+    """Which way the edge should go in the cuts that land on the flat side of the blade. cuts, way, speed: what cutting() says about them, line: that blade between the frames.
+
+    Turning a blade takes time, so its edge stays in the plane of the cut from 7 frames before the cut to 3 after it, and near top speed goes just the way the blade
+    travels. Returns the edge and where that counts (0 to 1), both per frame."""
+    out, much, now = edge.copy(), np.zeros(len(edge)), np.arange(len(edge))
+    for (a, z), (top, stab, miss) in zip(hits, cuts):
+        if stab > STAB or miss < AIM or top < .4 * speed.max():
+            continue
+        start = max(0, (a - 1) * step)
+        peak = start + int(speed[start:(z + 1) * step].argmax())
+        plane, since = np.cross(line[peak], way[peak]), (now - peak / step) * pace
+        near = np.clip(np.minimum((7 + since) / 3, (4 - since) / 2), 0, 1)
+        near[[0, -1]] = 0                                                     # where clips join, see ends in solve()
+        for f in np.flatnonzero(near > much):
+            around = slice(max(0, round((f - .5) * step)), round((f + .5) * step))
+            goes = (way[around] * speed[around, None]).sum(0) / step / top
+            fast = np.clip(3 * norm(goes) - 1, 0, 1)
+            out[f] = near[f] * unit((1 - fast) * across(np.cross(plane, blade[f]), blade[f]) + fast * across(goes, blade[f]))
+            much[f] = near[f]
+    return out, much
+
+
+# ---------- arms and weapons stay out of the body ----------
+# The trunk of a game mannequin in round numbers (cm, for shoulders 36 cm apart), on its way from the hip joints (0) to the shoulder line (1):
+# half its width, how far its middle sits in front of that line, and half its depth.
+TRUNK = np.array([(-.25, 9, 0, 9), (0, 14, 0, 11.5), (.25, 12, 1.2, 11.2), (.5, 14, 1.8, 12.2), (.75, 16, 2, 14), (.9, 15.5, 1.2, 13), (1.05, 14, 0, 9), (1.25, 7, 0, 7)]).T
+ARM = np.array([4.4, 4.8, 4.8, 4, 3.3, 3.1, 3.4, 3.8])      # how thick an arm is: six places from the elbow to the wrist, and two along the hand
+
+# An arm further inside the body than this shows (cm). In 20 captured strikes and 33 captured kicks these shapes find 4 at most, and no arm that touches the other. The arms of our own skeleton are a
+# little longer than those of a game mannequin, on which the same pose goes 1.5 deeper, so it gets less. A blade is thin and shows sooner.
+INSIDE = {"arm": 5, "our arm": 3.5, "other arm": 5, "weapon": 3}
+CLEAR = 2, 6      # what an elbow pays when its forearm is too deep: for every cm, squared, up to that many cm. An arm whose hand is in there cannot get out anyway
+
+
+def in_trunk(p, hips, shoulders, low, high, size=1):
+    """How deep points [frame, point, xyz] are in the trunk, in cm (minus: outside). hips, shoulders: the middle of each pair of joints. low, high: which way is left for them."""
+    line, q = (shoulders - hips)[:, None], p - hips[:, None]
+    tall, up = norm(line), unit(line)
+    t = (q * up).sum(-1) / tall
+    s = np.clip(t, 0, 1)[..., None]
+    side = across((1 - s) * low[:, None] + s * high[:, None], np.broadcast_to(up, p.shape))
+    wide, ahead, deep = (np.interp(t, TRUNK[0], v) for v in TRUNK[1:])
+    x, y = (q * side).sum(-1) * 100 / size, (q * np.cross(side, up)).sum(-1) * 100 / size - ahead
+    r = np.maximum(np.hypot(x / wide, y / deep), 1e-6)
+    past = np.maximum(TRUNK[0, 0] - t, t - TRUNK[0, -1]) * tall * 100 / size                    # above or below it
+    return np.where(past > 0, np.minimum(1 - r, 0) * deep - past, (1 - r) * r / np.maximum(np.hypot(x / wide ** 2, y / deep ** 2), 1e-6))
+
+
+def in_limb(p, a, b, thick, size=1):
+    """The same for the round limb from a to b [frame, xyz]. thick: its radius at one end and at the other (cm)."""
+    ab = (b - a)[:, None]
+    t = np.clip(((p - a[:, None]) * ab).sum(-1) / np.maximum((ab ** 2).sum(-1), 1e-9), 0, 1)
+    return thick[0] + (thick[1] - thick[0]) * t - norm(p - a[:, None] - t[..., None] * ab) * 100 / size
+
+
 # ---------- what a body does without being told ----------
 CARRY = .25                                               # how far the body runs on past its keys, see curve()
 STEP = (0, 8, 20, 50, 100), (0, 6, 5, -4, -16)            # foot off the ground (cm) -> how far its hip drops (degrees): a stepping leg hangs
@@ -494,13 +585,21 @@ def hold(along, thumb, palm):
     return (1 - u) * ((1 - v) * t[i, j] + v * t[i, j + 1]) + u * ((1 - v) * t[i + 1, j] + v * t[i + 1, j + 1])
 
 
-def arm(k, to, pole, palm, blade, edge, trust, pace, smooth, loop, l1=.28, l2=.26):
+def grasp(a, T, N, side, bend, tip):
+    """From a forearm (along it, its thumb side, its palm side) and the angles of the wrist to the hand: along the fingers, to the thumb, and where a handle in it points."""
+    (cs, ss), (cb, sb), (ct, st) = ((np.cos(np.radians(v))[:, None], np.sin(np.radians(v))[:, None]) for v in (side, bend, tip))
+    fingers, knuckles = cb * (cs * a + ss * T) + sb * N, cs * T - ss * a
+    return fingers, knuckles, ct * knuckles + st * fingers
+
+
+def arm(k, to, pole, palm, blade, edge, trust, pace, smooth, loop, pull=9, clear=None, l1=.28, l2=.26):
     """Elbow and forearm for the whole clip at once: the smoothest way through on which the wrist stays human.
 
     Tries every elbow angle and every turn of the forearm on every frame, prices them, and keeps the cheapest path (dynamic programming).
     All directions are in chest axes. to: shoulder to hand. pole, palm: where the elbow points and the palm faces (shorter counts less).
     trust: how many degrees off cost one point, for the elbow, for turning to that palm, and for tilting the whole forearm to it.
-    blade, edge: where a held weapon points, and which way it is cutting (longer is faster).
+    blade, edge: where a held weapon points, and which way it is cutting (longer is faster). pull: how much that edge counts, one number or one per frame.
+    clear: what it costs to have the elbow somewhere, for every place on every frame (from the shoulder), if anything is in its way.
     Returns elbow and hand from the shoulder, where the elbow points, the forearm's turn in degrees, and how far short the hand falls."""
     n = len(to)
     trust = [np.broadcast_to(t, (n, 1))[:, :, None] for t in trust]
@@ -539,7 +638,9 @@ def arm(k, to, pole, palm, blade, edge, trust, pace, smooth, loop, l1=.28, l2=.2
         sd, bd = np.radians(best[..., :1]), np.radians(best[..., 1:2])
         knuckles = across(np.cos(bd) * (np.cos(sd) * a + np.sin(sd) * T) + np.sin(bd) * N, way)             # the edge is on their side
         cost = cost + best[..., 3] + (best[..., 4] / 6) ** 2 + 1.5 * (rolls / 80) ** 4
-        cost = cost + 9 * (norm(edge)[:, None, None] - (knuckles * edge[:, None, None]).sum(-1))
+        cost = cost + np.broadcast_to(pull, n)[:, None, None] * (norm(edge)[:, None, None] - (knuckles * edge[:, None, None]).sum(-1))
+    if clear is not None:
+        cost = cost + clear(mid)[:, :, None]
     if not loop:
         cost[[0, -1]] *= 50                                                   # see ends in solve()
     gap = np.abs((np.degrees(angles[:, None] - angles) + 180) % 360 - 180)
@@ -665,8 +766,14 @@ def solve(clip, chans, stepped=False):
         if b != "pelvis":
             place(b)
     chest = P["spine_03"] + W["spine_03"] @ (gl([0, 0, 15]) / 100)   # midpoint of the shoulder line
-    short = {}
-    for s in (main, "l" if main == "r" else "r"):
+    short, hits, hip_line = {}, [w[1:] for w in windows(events)], P["pelvis"] + W["pelvis"] @ ((off("thigh_l") + off("thigh_r")) / 2)
+    arms, said = [main, "l" if main == "r" else "r"], len(notes)
+
+    def in_arm(p, s):
+        a, b, c = (P[f"{q}_{s}"] for q in ("upperarm", "lowerarm", "hand"))
+        return np.maximum(in_limb(p, a, b, UPPER), in_limb(p, b, c, FORE))
+
+    for s in arms:
         out = LEFT if s == "l" else -LEFT
         # legs: the control is the ball of the foot, so lifting the heel pivots on planted toes
         k, foot_a, hip, foot, ball = (1 if s == "l" else -1), sample(f"foot_{s}_rot"), f"thigh_{s}", f"foot_{s}", f"ball_{s}"
@@ -732,19 +839,94 @@ def solve(clip, chans, stepped=False):
             palm = palm + (1 - faced_by) * (where @ FACING - 3 * np.maximum(where[:, 3:] - .5, 0) * UP) * [k, 1, 1]
         # captured is set by kimodo.py: the elbows come from a take, so the palms do not move them
         trust = 4 if clip.get("captured") else 36 - (6 if armed else 22) * bent_by, 25 if armed else 15 - 3 * faced_by, 30 / np.maximum(faced_by, 1e-6)
-        el, wr, sd, roll, short[hand] = arm(k, to, pole, palm, local(blade) if armed else None, local(edge) if armed else None,
-                                            trust, 99 if stepped else 30 / fps, smooth, loop)
+
+        def reach(edge, pull, clear=None):
+            """The whole arm, for an edge and what is in the way of its elbow (see arm): elbow, hand, where the elbow points, how far short it falls, then the forearm, its thumb side
+            (for a part of its turn), its palm, and the wrist of a hand that holds a weapon."""
+            el, wr, sd, roll, gap = arm(k, to, pole, palm, local(blade) if armed else None, local(edge) if armed else None,
+                                        trust, 99 if stepped else 30 / fps, smooth, loop, pull, clear)
+            a = unit(wr - el)
+            e = across(-el, a)                        # the inside of the elbow
+            thumb = lambda part: np.cos(np.radians(k * roll * part))[:, None] * e + np.sin(np.radians(k * roll * part))[:, None] * np.cross(a, e)
+            N = k * np.cross(a, thumb(1))
+            return el, wr, sd, gap, a, thumb, N, smooth(hold(*((local(blade) * v).sum(-1) for v in (a, thumb(1), N)))[:, :3], 5).T if armed else None
+
+        def astray(held):
+            """How far the weapon points away from where it should (degrees), and does that show? Nobody sees a small miss for one frame."""
+            miss = np.degrees(np.arccos(np.clip((held * blade).sum(-1), -1, 1)))
+            return miss, miss.max() > 25 or (miss > 15).sum() > fps / 30
+
+        blows, step = hits if s == main and weapon.get("edge", True) else [], max(1, round(240 / fps))
+
+        def seen(el, wr, sd, gap, a, thumb, N, wrist):
+            """What the weapon in this arm does: see cutting(), then its line between the frames, and astray()."""
+            fingers, _, held = grasp(a, thumb(1), N, *wrist)
+            X, D = finer((sh + turned(spine, wr))[:, None], (spine @ basis(held, fingers))[:, None], step)
+            line, sharp = D[:, 0, :, 0], D[:, 0, :, 2]
+            return *cutting(X[:, 0], line, sharp, weapon.get("length", 90) / 100, blows, step), line, astray(turned(spine, held))
+
+        ask = edge, PULL[0]
+        done = reach(*ask)
+        if armed and blows and not stepped:           # does the edge lead every cut?
+            flat = lambda cuts: sum(miss for _, stab, miss in cuts if stab < STAB)
+            cuts, *flight, (astray_by, lost) = seen(*done)
+            sharp, where = sharpen(edge, blade, blows, cuts, *flight, step, 30 / fps)
+            for pull in PULL[1:] if where.any() else ():
+                want = sharp, PULL[0] + where * (pull - PULL[0])
+                again = reach(*want)
+                then_cuts, *_, (then_by, then_lost) = seen(*again)
+                if flat(cuts) - flat(then_cuts) > max(then_by.max() - astray_by.max(), 0) and then_lost <= lost:      # the edge wins more than the blade loses
+                    ask, done, edge = want, again, sharp
+                    break
+
+        def within(el):
+            """How deep the forearm is in the trunk (cm) with its elbow at each of these places [frame, place, xyz], seen from the shoulder. Or in the other arm, once that is known, if both hold one handle."""
+            along = np.linspace(0, 1, 6)[:, None]
+            p = el[:, :, None] * (1 - along) + done[1][:, None, None] * along
+            world = sh[:, None] + p.reshape(n + 1, -1, 3) @ spine.transpose(0, 2, 1)
+            deep = in_trunk(world, hip_line, chest, W["pelvis"] @ LEFT, spine @ LEFT)
+            if weapon.get("offhand") and (s != main or len(arms) > 2):
+                deep = np.maximum(deep, in_arm(world, "rl"[s == "r"]))
+            return (deep.reshape(p.shape[:-1]) + ARM[:6]).max(-1)
+
+        deep = within(done[0][:, None])[:, 0] - INSIDE["our arm"]
+        if ((deep > 0).sum() > 1 or (deep[ends] > 0).any()) and not stepped:                  # then look for an elbow that keeps it out, and get there in time
+            away = np.abs(now[:, None] - now)
+            away = np.minimum(away, n - away) if loop else away
+            much = np.clip((np.clip(deep / 2 + 1, 0, 1) - away * 5 / fps).max(1), 0, 1)
+            much[ends] = deep[ends] > 0                                                       # judged alone: the same pose, the same arm
+
+            def harm(arm):
+                """What it costs the rest, on every frame: a jerk of the elbow away from the hits, a weapon that points elsewhere, and its edge. 1 is as much as nobody sees."""
+                out = np.ones((3, n + 1))
+                out[0, 1:-1] = norm(np.diff(sh + turned(spine, arm[0]), 2, axis=0)) / .12
+                for a, z in hits:
+                    out[0, max(0, a - round(fps / 8)):z + round(fps / 5)] = 1
+                if armed:
+                    cuts, *_, (out[1], _) = seen(*arm)
+                    out[1] /= 15 if s == main else 30                                         # the second hand only has to look like it holds on
+                    for (a, z), (_, stab, miss) in zip(blows, cuts):
+                        out[2, max(0, a - 1):z + 1] = miss / AIM * (stab < STAB)
+                return np.maximum(out, 1)
+
+            before = harm(done)
+            limit = before + (before > 1) * [[.3], [.7], [.3]]
+            for tries in range(6, -1, -1):            # where that is too much, going round counts less, and if nothing helps it stays as it was
+                done = reach(*ask, lambda places: CLEAR[0] * much[:, None] * np.clip(within(places), 0, CLEAR[1]) ** 2)
+                worse = (harm(done) > limit).any(0)
+                if not tries or not worse.any():
+                    break
+                near = (worse & (away <= fps / 8)).any(1)
+                near[ends] = worse[ends]
+                much = much * (np.where(near, .5, 1) if tries > 1 else np.isin(now, ends))
+        el, wr, sd, short[hand], a, thumb, N, wrist = done
         P[f"lowerarm_{s}"], P[hand] = sh + turned(spine, el), sh + turned(spine, wr)
-        a = unit(wr - el)
-        e = across(-el, a)                            # the inside of the elbow
-        thumb = lambda part: np.cos(np.radians(k * roll * part))[:, None] * e + np.sin(np.radians(k * roll * part))[:, None] * np.cross(a, e)
         T = thumb(1)
-        N = k * np.cross(a, T)
         shape = sample(f"fingers_{s}") if f"fingers_{s}" in chans else np.repeat([HANDS["grip" if armed else styles[s]]], n + 1, 0)
         resting, late, shape = shape[:, :2], shape[:, 2:3], shape[:, 3:].copy()
         closed = np.clip(shape[:, [5, 9, 13, 17]].mean(1) / 98, 0, 1)
         if armed:
-            side, bend, tip = smooth(hold(*((local(blade) * v).sum(-1) for v in (a, T, N)))[:, :3], 5).T
+            side, bend, tip = wrist
         else:                                         # a loose hand trails its forearm, a fist hardly does
             v = np.gradient(turned(spine, a), axis=0) * fps * (not stepped)
             lag = np.degrees(late * np.stack([(v * turned(spine, x)).sum(-1) for x in (N, T)], 1))
@@ -753,9 +935,8 @@ def solve(clip, chans, stepped=False):
             lag[:, 0] += np.clip((.75 - closed) / .3, 0, 1) * faced_by[:, 0] * np.clip(np.degrees(np.arcsin(np.clip((facing * a).sum(-1), -1, 1))), -50, 50)
             bend, side = (resting + smooth(sample(f"wrist_{s}") - lag, 5)).T
             side, bend, tip = np.clip(side, -TO_LITTLE, TO_THUMB), np.clip(bend, -TO_BACK, TO_PALM), np.full(n + 1, 22.)
-        (cs, ss), (cb, sb), (ct, st) = ((np.cos(np.radians(v))[:, None], np.sin(np.radians(v))[:, None]) for v in (side, bend, tip))
-        fingers, knuckles = cb * (cs * a + ss * T) + sb * N, cs * T - ss * a
-        rest, held = basis(out, FWD).T, ct * knuckles + st * fingers
+        fingers, knuckles, held = grasp(a, T, N, side, bend, tip)
+        rest = basis(out, FWD).T
         W[f"upperarm_{s}"] = spine @ basis(unit(el), sd) @ basis(out, -FWD).T
         W[f"lowerarm_{s}"] = spine @ basis(a, thumb(.6)) @ rest             # the forearm takes most of its turn, the wrist joint the rest
         W[hand] = spine @ basis(fingers, knuckles) @ rest
@@ -777,14 +958,20 @@ def solve(clip, chans, stepped=False):
                 notes.append(f"PALM OUT OF REACH  {hand} faces {miss.max():.0f} deg away from your palm_{s} at frame {aimed[int(miss.argmax())]}: a palm can only face sideways from its forearm. "
                              "Aim it across the forearm, or move the elbow" + (', or open the hand ("hands": "relaxed") so that the wrist can bend.' if not armed and closed.max() > .8 else "."))
         if armed:
-            miss = np.degrees(np.arccos(np.clip((held * blade).sum(-1), -1, 1)))
-            if (miss.max() > 25 or (miss > 15).sum() > clip["fps"] / 30) and (s == main or not weapon.get("offhand")):      # nobody sees a small miss for one frame
+            miss, lost = astray(held)
+            if lost and (s == main or not weapon.get("offhand")):
                 notes.append(f"BLADE OUT OF REACH  {hand} would have to break its wrist to point the weapon that way at frame {int(miss.argmax())}, so it is {miss.max():.0f} deg off "
                              f"({int((miss > 15).sum())} frames are more than 15 off). Move the hand, or turn the blade less there.")
         if s == main:
             main_blade, main_edge = held if armed else None, edge
             if weapon.get("offhand") and not armed:
                 fail(f"weapon.offhand needs blade_{main} keys")
+        elif weapon.get("offhand") and len(arms) < 3 and not stepped:                         # do the arms still go through each other? Then the leading one makes room as well
+            a, b = P[f"lowerarm_{s}"][:, None], P[hand][:, None]
+            deep = (in_arm(a + (b - a) * np.linspace(0, 1, 6)[:, None], main) + ARM[:6]).max(1) - INSIDE["our arm"]
+            if (deep > 0).sum() > 1 or (deep[ends] > 0).any():
+                arms += arms
+                del notes[said:]
     loose = .01 if weapon.get("offhand") or world else .03      # a hand a little too far just gives a straight arm
     for b, gap in short.items():
         if gap.max() > (loose if b.startswith("hand") else .03 if free[b[-1]].any() else .01):
@@ -907,14 +1094,30 @@ def write_glb(path, clip, W, P):
 
 
 def read_glb(path, fps=30):
-    """Any .glb -> node names, parents, per-frame world matrices, rest world matrices (metres)."""
-    raw = Path(path).read_bytes()
-    if raw[:4] != b"glTF":
+    """Any .glb or .gltf -> node names, parents, per-frame world matrices, rest world matrices (metres)."""
+    path = Path(path)
+    raw, packed = path.read_bytes(), None
+    if raw[:4] == b"glTF":
+        size = struct.unpack_from("<I", raw, 12)[0]
+        doc, packed = json.loads(raw[20:20 + size]), raw[28 + size:]
+    elif path.suffix.lower() == ".gltf":
+        doc = json.loads(raw.decode("utf-8-sig"))
+    else:
         fail(f"{path} is not a .glb. Export one from Unreal (Asset Actions > Export) or Blender (File > Export > glTF).")
-    size = struct.unpack_from("<I", raw, 12)[0]
-    doc, blob = json.loads(raw[20:20 + size]), raw[28 + size:]
     if not doc.get("animations"):
-        fail("this .glb holds no animation")
+        fail(f"this {path.suffix} holds no animation")
+
+    @lru_cache(None)
+    def blob(i):
+        """The numbers: inside a .glb, and in a .gltf written into it as text or kept in a file next to it."""
+        uri = doc["buffers"][i].get("uri")
+        if uri is None:
+            return packed
+        if uri.startswith("data:"):
+            return base64.b64decode(uri.split(",", 1)[1])
+        if not (path.parent / unquote(uri)).is_file():
+            fail(f"{path.name} keeps its numbers in {uri}, and that file is not next to it. Copy both, or export a .glb")
+        return (path.parent / unquote(uri)).read_bytes()
 
     def get(i):
         a = doc["accessors"][i]
@@ -922,7 +1125,7 @@ def read_glb(path, fps=30):
         t = np.dtype({5126: "<f4", 5123: "<u2", 5122: "<i2", 5121: "u1", 5120: "i1"}[a["componentType"]])
         w = {"SCALAR": 1, "VEC3": 3, "VEC4": 4}[a["type"]]
         at, step = v.get("byteOffset", 0) + a.get("byteOffset", 0), v.get("byteStride", w * t.itemsize)
-        x = np.array([np.frombuffer(blob, t, w, at + k * step) for k in range(a["count"])], float)
+        x = np.array([np.frombuffer(blob(v["buffer"]), t, w, at + k * step) for k in range(a["count"])], float)
         return x if t.kind == "f" else x / np.iinfo(t).max
 
     nodes, anim = doc["nodes"], max(doc["animations"], key=lambda a: len(a["channels"]))
@@ -1237,8 +1440,138 @@ def kicked(X, heading, rest, B, fps, foot, end):
     return fact, soft, weak, over
 
 
+# The rest of a body in round numbers (cm, for shoulders 36 cm apart), see TRUNK: how thick its limbs are, at one end and at the other.
+HEAD, THIGH, SHIN, UPPER, FORE = (7, 7), (7.4, 5), (5.4, 3.6), (5.5, 4.5), (4.6, 3.2)
+
+BODY = {"head"} | {f"{b}_{s}" for b in ("upperarm", "lowerarm", "calf") for s in "lr"}       # the joints it takes
+
+# And for a held weapon: how far its edge may be off the way it cuts (degrees), how far its tip may lie beside its path for one frame, its second hand
+# from its place on the handle, and its tip under the floor (cm).
+FLAT, JUMP, SLIP, DIP = 30, 15, 4, 4
+
+
+def body(X, D, rest, B):
+    """The body as simple shapes. Returns a function: points [frame, point, xyz] -> {part: how many cm inside it each of them is (minus: outside)}."""
+    size = norm(rest[B["upperarm_l"]] - rest[B["upperarm_r"]]) * 100 / 36
+    chest, out = B.get("chest", B["pelvis"]), unit(rest[B["thigh_l"]] - rest[B["thigh_r"]])
+    shoulders = X[:, chest] + D[:, chest] @ ((rest[B["upperarm_l"]] + rest[B["upperarm_r"]]) / 2 - rest[chest])
+
+    at, limb = lambda b: X[:, B[b]], lambda *of: in_limb(*of, size)
+    head, crown = at("head"), D[:, B["head"]] @ UP * size / 100
+
+    def depth(p, arms=()):
+        parts = {"the trunk": in_trunk(p, (at("thigh_l") + at("thigh_r")) / 2, shoulders, D[:, B["pelvis"]] @ out, D[:, chest] @ out, size), "the head": limb(p, head - 4 * crown, head + 11 * crown, HEAD)}
+        for s in "lr":
+            hip, knee, foot = at(f"thigh_{s}"), at(f"calf_{s}"), at(f"foot_{s}")
+            parts[f"thigh_{s}"] = limb(p, hip + .1 * (knee - hip), knee, THIGH)
+            parts[f"calf_{s}"] = limb(p, knee, foot, SHIN)
+        for s in arms:
+            parts[f"arm_{s}"] = np.maximum(limb(p, at(f"upperarm_{s}"), at(f"lowerarm_{s}"), UPPER), limb(p, at(f"lowerarm_{s}"), at(f"hand_{s}"), FORE))
+        return parts
+
+    return depth, size
+
+
+def deepest(*found):
+    """How deep the worst point is per frame, and in which part of the body."""
+    names, d = zip(*((b, v.max(1)) for parts in found for b, v in parts.items()))
+    return np.max(d, 0), [names[i] for i in np.argmax(d, 0)]
+
+
+def touching(X, D, rest, B, hands, fps, most, main=None):
+    """Arms that go through the body, by more than most (cm), or through each other. A forearm that rests on it is fine. main: the hand that leads a weapon, if the other one holds on to it."""
+    if not BODY <= set(B):
+        return []
+    depth, size = body(X, D, rest, B)
+    wrist, fingers = {s: X[:, B[f"hand_{s}"]] for s in "lr"}, {s: hands[s][1] * size / 100 for s in "lr"}
+    bad, both = [], []
+    for s, o in ("rl", "lr"):
+        elbow = X[:, B[f"lowerarm_{s}"]]
+        p = np.stack([elbow + (wrist[s] - elbow) * t for t in np.linspace(0, 1, 6)] + [wrist[s] + fingers[s] * t for t in (4, 8)], 1)
+        parts = depth(p, o)
+        arm = parts.pop(f"arm_{o}")
+        if not main:                                  # two hands on one handle are close by nature
+            arm = np.maximum(arm, in_limb(p, wrist[o], wrist[o] + fingers[o] * 9, ARM[-2:], size))
+        both.append((arm + ARM).max(1))
+        move = (f"hand_{s} holds on to the weapon, so move hand_{main} further from the body there, and to the side of arm_{s}" if main and s != main else
+                f"move hand_{s} further from the body there, or point its elbow out (elbow_{s})")
+        bad.append((s, *deepest({b: v + ARM for b, v in parts.items()}), most, move))
+    bad.append(("l", np.max(both, 0), ["arm_r"] * len(X), INSIDE["other arm"],
+                f"the second hand has to get past arm_{main}. Turn the blade there so that its handle points away from that forearm, or lift that elbow (elbow_{main})" if main else "keep hand_l and hand_r further apart there. Fine if they hold each other"))
+    out = []
+    for s, deep, where, most, move in bad:
+        far = [(a, z) for a, z in spans(deep > most) if z - a >= round(.06 * fps) - 1]
+        if far:
+            f = max(range(len(deep)), key=lambda f: deep[f] * any(a <= f <= z for a, z in far))
+            out.append(f"THROUGH THE BODY  arm_{s} is {deep[f]:.0f} cm inside {where[f]} at f{f} ({', '.join(f'f{a}-f{z}' for a, z in far)}): {move}")
+    return out
+
+
+def armed(X, D, rest, B, hands, weapon, fps, hits, fast):
+    """A held weapon: does its edge lead the cut, does it stay out of the body and the floor, does the second hand stay on it?
+
+    hits: (name, first frame, last frame) of every hit with it. fast: every frame on which something strikes. In our own clips the bone weapon_l or weapon_r says how it is held. In a file without one the
+    handle lies across the palm as in any normal grip, leaning to the fingers by 22 degrees. The edge is always on the side of the knuckles.
+    Returns facts, problems, and for the pictures: which hand, where it is held, where it points, where its tip is."""
+    s, long, R, bad = weapon.get("hand", "r"), weapon.get("length", 90) / 100, [], []
+    o, h, w = "rl"[s == "r"], B[f"hand_{s}"], B.get(f"weapon_{s}")
+    fingers, thumb, palm = (D[0, h].T @ v[0] for v in hands[s][1:4])                         # at rest
+    lean = 0 if w is not None else np.radians(22)
+    points, sharp = np.cos(lean) * thumb + np.sin(lean) * fingers, np.cos(lean) * fingers - np.sin(lean) * thumb
+
+    def held(X, D):
+        turn = D[:, h if w is None else w]
+        grip = X[:, h] + D[:, h] @ (.08 * fingers + .03 * palm) if w is None else X[:, w]
+        return grip, turn @ points, turn @ sharp
+
+    k = max(1, round(240 / fps))
+    X2, D2 = finer(X, D, k)
+    grip, blade, edge = held(X2, D2)
+    for (title, *_), (top, stab, miss) in zip(hits, cutting(grip, blade, edge, long, [h[1:] for h in hits], k)[0]):
+        named = f"{title}: " if title else ""
+        R.append((named or "the hit: ") + f"weapon tip {top * fps:.0f} m/s, " + ("a stab" if stab > STAB else f"edge {miss:.0f} deg off the way it cuts (aim for 20 or less)"))
+        if stab < STAB and miss > FLAT and weapon.get("edge", True):
+            bad.append(f"FLAT BLADE  {named}the edge is {miss:.0f} deg off the way the blade travels, so it slaps instead of cutting: let the hand lead and the blade trail. At the hit it should still "
+                       "point 15-30 deg back the way it came, and a frame before about 90. weapons.md has poses for every direction (a club or a staff has no edge: say \"edge\": false in weapon)")
+
+    # One frame that lies far beside the line through its neighbours shows most at the end of a long weapon
+    tip = (grip + blade * long)[::k]
+    q = np.arange(2, len(tip) - 2)
+    q = q[[not any(-4 <= (f - hit) * 30 / fps <= 6 for hit in fast) for f in q]] if len(q) else q
+    jump = norm(tip[q] - (4 * (tip[q - 1] + tip[q + 1]) - tip[q - 2] - tip[q + 2]) / 6) * 100
+    if len(q) and jump.max() > JUMP:
+        f = int(q[jump.argmax()])
+        bad.append(f"TIP JUMPS  the tip of the weapon is {jump.max():.0f} cm beside its path at f{f}, for one frame: turn the blade evenly there, or move a key a few frames away")
+
+    # The second hand has one place on the handle. Where it is for most of the clip is that place
+    if weapon.get("offhand"):
+        place = np.einsum("fji,fj->fi", D[:, h if w is None else w], X[:, B[f"hand_{o}"]] - grip[::k])
+        gap = norm(place - np.median(place, 0)) * 100
+        if (gap > SLIP).sum() > 1:
+            bad.append(f"HAND OFF THE HANDLE  hand_{o} is {gap.max():.0f} cm from its place on the handle at f{int(gap.argmax())} ({', '.join(f'f{a}-f{z}' for a, z in spans(gap > SLIP))}). Fine if it lets go on purpose")
+
+    # And the whole weapon, handle included, stays out of the body
+    if BODY <= set(B):
+        depth = body(X2, D2, rest, B)[0]
+        line = lambda a, z: grip[:, None] + blade[:, None] * np.arange(a, z, .04)[:, None]
+        end = np.median(place, 0) @ points if weapon.get("offhand") else 0                    # the handle reaches a little past the last hand
+        deep, where = deepest(depth(line(end - .08, end)), depth(line(.12, long + .01), o))
+        far = [(a // k, -(-z // k)) for a, z in spans(deep > INSIDE["weapon"])]
+        if far:
+            f = int(deep.argmax())
+            bad.append(f"THROUGH THE BODY  the weapon is {deep[f]:.0f} cm inside {where[f]} at f{round(f / k)} ({', '.join(f'f{a}-f{z}' for a, z in far)}): move the hand further out, or turn the blade away from the body there")
+
+    # nor does it dip into the floor, which is where the feet stand (retargeted clips often hover a little)
+    feet = [B.get(f"ball_{q}", B[f"foot_{q}"]) for q in "lr"]
+    low = (grip + blade * long)[:, 1] - np.clip(min((X[:, j, 1] - rest[j, 1]).min() for j in feet), 0, .06)
+    if low.min() < -DIP / 100:
+        bad.append(f"THROUGH THE FLOOR  the tip of the weapon is {-low.min() * 100:.0f} cm under the floor at f{round(low.argmin() / k)}: lift that hand, or turn the blade up there. Fine if it digs in on purpose")
+    grip, blade, _ = held(X, D)
+    return R, bad, (s, grip, blade, grip + blade * long)
+
+
 def measure(path, loop=False, fps=None, events=None, weapon=None):
-    """Returns (facts, problems, data for the pictures)."""
+    """events: as in a clip, hit_start and so on. weapon: as in a clip, {"hand", "length", "offhand"}. Returns (facts, problems, data for the pictures)."""
     if Path(path).suffix.lower() == ".bvh":
         names, parent, M, rest, fps = read_bvh(path, fps)
     else:
@@ -1251,6 +1584,9 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
     X, n, R, bad = M[..., :3, 3], len(M) - 1, [], []
     if n < 2:
         fail("the clip is shorter than 2 frames, nothing to measure")
+    for k, f in (events or {}).items():
+        if not 0 <= f <= n:
+            fail(f"{k} is at frame {f}, but the clip runs from 0 to {n} (at {fps} fps)")
     key = [j for k, j in B.items() if k != "root" and not k.startswith(HELPERS)]
     label = {j: k for k, j in B.items()}
     ms = lambda f: f"f{f} ({f * 1000 / fps:.0f} ms)"
@@ -1299,7 +1635,7 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
     pair = lambda a, b: (sp(X[:, B[a]]) + sp(X[:, B[b]])) / 2
     spot = {**{b: B[b] for b in ("hand_l", "hand_r", "foot_l", "foot_r")}, **{f"knee_{s}": B[f"calf_{s}"] for s in "lr" if f"calf_{s}" in B}}
     swing = {b: sp(X[:, j] - hips) for b, j in spot.items()}      # measured against the hips, so a lunge is not mistaken for a punch
-    aims, landed, lines = [] if loop else windows(events), [], []
+    aims, landed, lines, likely = [] if loop else windows(events), [], [], []
     for i, (title, a, z) in enumerate(aims or [("", 0, n)]):
         lo, hi = min(aims[i - 1][2] + 1, a) if i else 0, max((z + aims[i + 1][1]) // 2, z) if i + 1 < len(aims) else n
         part, named = slice(lo, hi + 1), f"{title}: " if len(aims) > 1 else ""
@@ -1322,9 +1658,11 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
         if quick:
             if not named:
                 lines.append(f"fastest {limb[:4]} moment: {ms(hit)}, the likely contact point")
-                hits = [f for f in range(n) if v[f] == v[max(0, f - 3):f + 4].max() > top / 2]
-                if len(hits) > 1:
-                    lines.append(f"{limb} speeds up {len(hits)} times, possible hits: " + ", ".join(ms(f) for f in hits))
+                fast = np.max([swing[b] for b in ("hand_l", "hand_r", "foot_l", "foot_r")], 0)
+                likely = [f for f in range(n) if fast[f] == fast[max(0, f - 3):f + 4].max() > top / 2]
+                if len(likely) > 1:
+                    lines.append(f"something speeds up {len(likely)} times, possible hits: " + ", ".join(ms(f) for f in likely)
+                                 + (f". Give the real ones to check (--hits {','.join(map(str, likely))}) and each of them is measured" if events is None else ""))
             end = hit + 1                             # it lands at the end of its fastest frame
             w = slice(max(lo, end - round(.5 * fps)), end + 1)
             went = lambda p: norm(p[w] - p[end]) * 100
@@ -1356,7 +1694,8 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
                 bend = np.degrees(np.arccos(np.clip((upper * fore).sum(-1), -1, 1)))
                 far = near.start + int(bend[near].argmin())
                 bent = bend[far]
-                behind = sp(X[:, B[f"upperarm_{hand[-1]}"]])[w].max() / 100
+                pushing = "lr" if weapon and weapon.get("offhand") and f"upperarm_{'rl'[hand[-1] == 'r']}" in B else hand[-1]      # two hands on one handle: either shoulder can drive the cut
+                behind = max(sp(X[:, B[f"upperarm_{q}"]])[w].max() for q in pushing) / 100
                 lines.append((named or ("the hit: " if aims else "if this is a strike: ")) + f"{hand} {top / 100:.0f} m/s, the shoulder behind it {behind:.0f} m/s, elbow {bent:.0f} deg from straight"
                              + (f", hips {lead:.0f} ms ahead of the hand" if lead is not None else "") + " (captured strikes: 14-34 m/s, 6-15 m/s, 8-43 deg, 10-60 ms)")
                 fast, push, straight, early = HIT_LIMITS[bool(weapon)]
@@ -1397,7 +1736,14 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
     if seesaw is not None and seesaw < 6 and any(q[4] for q in landed):
         bad.append(f"LEVEL SHOULDERS  the shoulder line tips only {seesaw:.0f} deg, so the body turns like a turret (captured strikes: 16 or more): let one shoulder drop in the load and the other in the hit, or leave tilt out of chest_rot and it is worked out for you")
     facts, faults, hands = joints(X, D, rest[:, :3, 3], B, fps, [hit for limb, hit, _, hits, _ in landed if hits and limb.startswith("foot")])
-    R, bad = R + facts, bad + faults
+    R, bad = R + facts, bad + faults + touching(X, D, rest[:, :3, 3], B, hands, fps, INSIDE["our arm" if names[:len(NAMES)] == NAMES else "arm"], weapon.get("hand", "r") if weapon and weapon.get("offhand") else None)
+    if weapon and {f"hand_{s}" for s in hands} >= {"hand_l", "hand_r"}:
+        cuts = [(title if len(aims) > 1 else "", min(a, hit), max(z, hit)) for (title, a, z), (limb, hit, quick, _, punch) in zip(aims or [("", n, 0)], landed)
+                if quick and punch and (weapon.get("offhand") or limb[-1] == weapon.get("hand", "r"))]
+        facts, faults, weapon = armed(X, D, rest[:, :3, 3], B, hands, weapon, fps, cuts, likely + [hit for _, hit, quick, *_ in landed if quick])
+        R, bad = R + facts, bad + faults
+    else:
+        weapon = None
     body = np.stack([sp(X[:, j]) for j in key]).max(0)[:-1]
     still = [(a, z) for a, z in spans(body < 8) if z - a >= 3]
     if still:
@@ -1410,7 +1756,8 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
     jolt = jolts.max(0)
     pops = [f for f in np.flatnonzero((jolt > 12) & (jolt > 6 * np.median(jolt) + 1)) if not any(quick and -4 <= (f + 1 - hit) * 30 / fps <= 6 for _, hit, quick, *_ in landed)]      # a fist snaps back at once
     if pops:
-        bad.append("POP  sudden change away from the strike: " + ", ".join(f"f{f + 1} {label[key[int(jolts[:, f].argmax())]]} ({jolt[f]:.0f} cm)" for f in pops))
+        bad.append("POP  sudden change away from the strike: " + ", ".join(f"f{f + 1} {label[key[int(jolts[:, f].argmax())]]} ({jolt[f]:.0f} cm)" for f in pops)
+                   + (". Is one of these a hit? Then name them all with --hits" if events is None and landed[0][2] else ""))
     if loop:
         rel = X[:, key] - hips[:, None] * [1, 0, 1]
         seam = norm(rel[-1] - rel[0]) * 100
@@ -1449,8 +1796,7 @@ def painter(data):
             links.append((p, j))
     pts = X[:, list(B.values())].reshape(-1, 3)
     if weapon:
-        h = B[f"hand_{weapon[0]}"]
-        tip = X[:, h] + unit(M[:, B.get(f"weapon_{weapon[0]}", h), :3, 2]) * weapon[1] / 100
+        main, grip, blade, tip = weapon
         pts = np.concatenate([pts, tip])
     pts = np.concatenate([pts, pts * [1, 0, 1]])
     ends = ["hand_r", "hand_l"] + [f"foot_{s}" for s in "rl" if np.ptp(X[:, B[f"foot_{s}"], 1]) > .3]       # a foot only when it kicks
@@ -1487,7 +1833,7 @@ def painter(data):
             x, y = o(X[f, B["head"]] + UP * .08)
             d.ellipse([x - 8, y - 9, x + 8, y + 9], fill="#30343b")
         if weapon:
-            d.line([o(X[f, B[f"hand_{weapon[0]}"]]), o(tip[f])], fill="#7a818c", width=3)
+            d.line([o(grip[f]), o(tip[f])], fill="#7a818c", width=3)
 
     right, up, viewer = camera(*VIEWS[1][1:])
 
@@ -1516,10 +1862,9 @@ def painter(data):
             line(a, b, fill, 6)
 
         parts = [(-fore * .06, forearm), (fingers * .045, hand)]
-        if weapon and s == weapon[0]:                 # a handle lies between the palm and the fingers
-            at = X[f, B.get(f"weapon_{s}", B[f"hand_{s}"])] - X[f, B[f"hand_{s}"]]
-            blade = unit(tip[f] - X[f, B[f"hand_{s}"]] - at)
-            parts.append((at, lambda: line(at - blade * .05, at + blade * .12, "#555c66", 5)))
+        if weapon and s == main:                      # a handle lies between the palm and the fingers
+            at = grip[f] - X[f, B[f"hand_{s}"]]
+            parts.append((at, lambda: line(at - blade[f] * .05, at + blade[f] * .12, "#555c66", 5)))
         for g, (spots, side) in enumerate(zip(digits, sides)):
             parts += [((spots[i] + spots[i + 1]) / 2, lambda a=spots[i], b=spots[i + 1], fill="#d9b400" if g == 0 else skin(side[i]): bone(a, b, fill)) for i in range(3)]
         for _, part in sorted(parts, key=lambda q: q[0] @ viewer):
@@ -1575,10 +1920,10 @@ def build(path, outdir, stepped=False):
     out = str(Path(outdir) / (clip["name"] + ("_blocking" if stepped else "")))
     W, P, notes = solve(clip, chans, stepped)
     write_glb(out + ".glb", clip, W, P)
-    w, ev = clip.get("weapon"), clip.get("events", {})
-    R, bad, data = measure(out + ".glb", clip.get("loop", False), clip.get("fps", 30), ev, w and (w.get("hand", "r"), w.get("length", 90)))
+    ev = clip.get("events", {})
+    R, bad, data = measure(out + ".glb", clip.get("loop", False), clip.get("fps", 30), ev, clip.get("weapon"))
     if stepped:                                       # held poses jump by design, so only pose faults mean anything here
-        bad, notes = ([b for b in x if not b.startswith(("POP", "FOOT SLIDE", "ARM LEADS", "EVERYTHING", "SOFT HIT", "HIT WINDOW MISSES", "SPINNING", "ELBOW FLIPS", "KNEE JUMPS", "ROBOT STOPS", "OVER-TWIST", "ROOT "))] for x in (bad, notes))
+        bad, notes = ([b for b in x if not b.startswith(("POP", "FOOT SLIDE", "ARM LEADS", "EVERYTHING", "SOFT HIT", "HIT WINDOW MISSES", "SPINNING", "ELBOW FLIPS", "KNEE JUMPS", "FLAT BLADE", "TIP JUMPS", "ROBOT STOPS", "OVER-TWIST", "ROOT "))] for x in (bad, notes))
     pictures(data, out, sorted({k["frame"] for k in clip["keys"]}), {k["frame"]: k.get("name", "") for k in clip["keys"]}, ev)
     return R, bad, notes, out
 
@@ -1608,6 +1953,31 @@ def kimodo_bvh(path, data):
     joint(0)
     out.extend(["MOTION", f"Frames: {n + 1}", f"Frame Time: {1 / fps}"] + [" ".join(map(str, r)) for r in rows])
     Path(path).write_text("\n".join(out))
+
+
+def hits_from(text):
+    """9,24-27 as the events of a clip: the first hit on frame 9, the second somewhere in frames 24 to 27."""
+    try:
+        spots = sorted([int(f) for f in spot.split("-")] for spot in text.split(","))
+        fine = all(len(spot) < 3 and spot[0] <= spot[-1] for spot in spots)
+    except ValueError:
+        fine = False
+    if not fine:
+        raise argparse.ArgumentTypeError(f"'{text}' is not a list of frames. Use 9,24,41 or 8-11,23-26")
+    names = [f"hit{i}" if len(spots) > 1 else "hit" for i in range(1, len(spots) + 1)]
+    return {f"{name}_{end}": f for name, spot in zip(names, spots) for end, f in zip(("start", "end"), spot)}
+
+
+def weapon_from(text):
+    """r:110:both as the weapon of a clip."""
+    hand, length, *both = *text.split(":"), ""
+    try:
+        fine = hand in ("l", "r") and 0 < float(length) < 1000 and both in ([""], ["both", ""])
+    except ValueError:
+        fine = False
+    if not fine:
+        raise argparse.ArgumentTypeError(f"'{text}' is not a weapon. Use hand:length in cm, such as r:90, or r:110:both for a two-handed grip")
+    return {"hand": hand, "length": float(length), "offhand": len(both) > 1}
 
 
 def joint_tests(run, tmp):
@@ -1768,6 +2138,119 @@ def hit_tests(run, tmp):
     assert [b[:14] for b in found if b.startswith("SOFT")] == ["SOFT HIT  hit2"], found
     found = chain(hit3_start=25, hit3_end=28)[1]
     assert [b[:35] for b in found if b.startswith("HIT")] == ["HIT WINDOW MISSES THE SWING  hit3: "], found
+
+
+def weapon_tests(run, tmp):
+    """Weapons, and arms against the body: the edge leads the cut, nothing goes through the body, and every fault is noticed when it is put in by hand."""
+    folder = Path(__file__).resolve().parents[1] / "references" / "examples"
+    names, plain = lambda bad: {b.split("  ")[0] for b in bad}, {"weapon": {}, "events": {}, "length": 20}
+    edges = lambda R: [int(r.split(", edge ")[1].split(" ")[0]) for r in R if ", edge " in r]
+
+    def made(source, poses={}, **more):
+        """An example (all of them are clean, see joint_tests) with some of its poses changed, by frame."""
+        clip = json.loads((folder / f"{source}.json").read_text()) | {"name": "armed"} | more
+        for k in clip["keys"]:
+            k["pose"] |= poses.get(k["frame"], {})
+        (tmp / "armed.json").write_text(json.dumps(clip))
+        return build(tmp / "armed.json", tmp)
+
+    # a cut that would land on the flat side is turned onto its edge. A club has none: it stays as it is, and nobody complains
+    flat = {8: ([4, -34, 6], [-.6, -.5, .6]), 10: ([24, -36, 6], [-.1, -.8, .6]), 11: ([52, 20, -4], [.85, -.2, .4]), 12: ([40, 46, -4], [.75, .6, .25]), 14: ([4, 56, -4], [.1, .95, .3])}
+    flat = {f: {"hand_r": hand, "blade_r": blade} for f, (hand, blade) in flat.items()}
+    (sword, bad, notes, _), club = made("backhand", flat), made("backhand", flat, weapon={"hand": "r", "length": 85, "edge": False})
+    assert edges(sword)[0] < 25 and not bad and not notes, (edges(sword), bad, notes)
+    assert edges(club[0])[0] > 40 and not club[1] and not club[2], (edges(club[0]), club[1:3])
+
+    # the second arm of a two-handed grip finds its way round the belly, and the same pose still gives the same arm
+    low = {"hand_r": [30, 6, -26], "blade_r": [.55, -.1, .8]}
+    _, bad, notes, out = made("greatsword_heavy", {0: low, 44: low})
+    X, _, B, *_ = measure(out + ".glb")[2]
+    elbow = X[:, B["lowerarm_l"]] - X[:, B["upperarm_l"]]
+    assert not bad and not notes and norm(elbow[0] - elbow[-1]) < .01, (bad, notes, elbow[[0, -1]])
+
+    # an arm may rest on the body, but not go through it
+    for hand, told in (([22, 2, -30], False), ([4, 0, -30], True)):
+        bad = run("belly", keys=[{"frame": 0, "pose": {"hand_l": hand}}], **plain)[1]
+        assert ("THROUGH THE BODY" in names(bad)) == told, (hand, bad)
+
+    # two arms do not go through each other. On one handle they make room, the leading one as well
+    for left, right, told in (([30, -14, -8], [30, 14, -6], False), ([30, 14, -8], [30, -10, -6], True)):
+        bad = run("arms", keys=[{"frame": 0, "pose": {"hand_l": left, "hand_r": right}}], **plain)[1]
+        assert ("THROUGH THE BODY" in names(bad)) == told, (left, right, bad)
+    for hand, blade in (([28, -12, -34], [0, -1, .1]), ([28, -12, -34], [-.2, -1, .2])):
+        bad = run("crossed", keys=[{"frame": 0, "pose": {"hand_r": hand, "blade_r": blade}}], **plain | {"weapon": {"hand": "r", "length": 80, "offhand": 17}})[1]
+        assert "THROUGH THE BODY" not in names(bad), (hand, blade, bad)
+
+    # an arm gives way only as far as the rest can take it: all the way round, the first sword would point 18 deg off, and the second elbow would jump.
+    # Nothing helps the third, so its arm stays in. Going round would turn the blade another 50 deg away and onto its flat side
+    for more, path, told in (({}, (([31, 2, -12], [.8, .3, -.4]), ([15, 4, -28], [.8, .1, -.5]), ([20, -2, -11], [1, 0, 0])), set()),
+                             ({"offhand": 17}, (([33, 8, -3], [0, -1, -.3]), ([46, -7, 7], [.3, -.9, .4]), ([34, -23, 4], [-.1, -1, -.2])), set()),
+                             ({"offhand": 17}, (([29, 21, -11], [-.2, .5, -.8]), ([15, 26, -16], [.4, .4, -.8]), ([11, 14, -28], [.4, .3, -.9])), {"BLADE OUT OF REACH", "THROUGH THE BODY"})):
+        keys = [{"frame": 6 * i, "pose": {"hand_r": hand, "blade_r": blade}} for i, (hand, blade) in enumerate(path)]
+        _, bad, notes, _ = run("gentle", keys=keys, **plain | {"length": 12, "life": "none", "weapon": {"hand": "r", "length": 80} | more})
+        assert names(bad + notes) == told, (path, bad, notes)
+
+    # and even around such a move, the first and the last pose have the arms that they have on their own
+    ends, ready = [], ([35, 0, -15], [.9, -.2, -.4])
+    for poses in ([ready], [ready, *path, ready]):
+        keys = [{"frame": 8 * i, "pose": {"hand_r": hand, "blade_r": blade}} for i, (hand, blade) in enumerate(poses)]
+        X, _, B, *_ = measure(run("ends", keys=keys, **plain | {"length": 32, "life": "none", "weapon": {"hand": "r", "length": 80, "offhand": 17}})[3] + ".glb")[2]
+        ends.append(X[[0, -1]][:, [B["lowerarm_l"], B["lowerarm_r"]]])
+    assert np.abs(ends[0] - ends[1]).max() < .01, ends
+
+    # a tip that dips into the floor is noticed
+    for up, told in ((-.3, set()), (-3, {"THROUGH THE FLOOR"})):
+        bad = run("deep", keys=[{"frame": 0, "pose": {"hand_r": [30, 24, -36], "blade_r": [1, 0, up]}}], **plain | {"weapon": {"hand": "r", "length": 120}})[1]
+        assert names(bad) == told, (up, bad)
+
+    # each check fires when its fault is put into a good clip, and only that one
+    def broken(path, change):
+        clip, keys = read_clip(path)
+        W, P, _ = solve(clip, keys)
+        change({b: W[:, i] for i, b in enumerate(NAMES)})
+        write_glb(tmp / "broken.glb", clip, W, P)
+        return names(measure(tmp / "broken.glb", events=clip["events"], weapon=clip["weapon"])[1])
+
+    def twist(axis, deg, a=0, z=None):
+        """Turn the weapon in its hand, from frame a up to z."""
+        def change(W): W["weapon_r"][a:z] = W["weapon_r"][a:z] @ about(axis, np.array([deg]))[0]
+        return change
+
+    def slip(W): W["lowerarm_l"][22:28] = about(LEFT, np.array([15.]))[0] @ W["lowerarm_l"][22:28]      # and the hand goes along with its forearm
+    slash, heavy, still = folder / "slash.json", folder / "greatsword_heavy.json", tmp / "still.json"
+    run("still", keys=[{"frame": 0, "pose": {"hand_r": [34, 4, -26], "blade_r": [1, 0, 0]}}], **plain | {"weapon": {"hand": "r", "length": 90}})
+    for path, change, told in ((slash, twist(FWD, 15.), set()), (slash, twist(FWD, 90.), {"FLAT BLADE"}), (slash, twist(UP, 25., 20, 21), {"TIP JUMPS"}), (heavy, slip, {"HAND OFF THE HANDLE"}),
+                               (still, twist(UP, 0.), set()), (still, twist(UP, 180.), {"THROUGH THE BODY"})):
+        found = broken(path, change)
+        assert found == told, (path.stem, told, found)
+
+    # a combo from elsewhere is measured hit by hit once somebody says where it hits, also without a bone for the weapon
+    build(folder / "katana_combo.json", tmp)
+    file, say, hold = tmp / "katana_combo.glb", hits_from("46,10,28-31,19"), weapon_from("r:78:both")
+    assert say == {"hit1_start": 10, "hit2_start": 19, "hit3_start": 28, "hit3_end": 31, "hit4_start": 46} and hold == {"hand": "r", "length": 78, "offhand": True}, (say, hold)
+    R, _, data = measure(file)
+    assert any("--hits 9,18,28,45" in r for r in R), R
+    R, bad, _ = measure(file, events=say, weapon=hold)
+    kimodo_bvh(tmp / "bare.bvh", data)
+    bare = measure(tmp / "bare.bvh", events=say, weapon=hold)[0]
+    assert not bad and len(edges(R)) == 4 and max(edges(R)) < 20 and np.abs(np.subtract(edges(R), edges(bare))).max() < 12, (bad, edges(R), edges(bare))
+    for parse, wrong in ((hits_from, ("9,", "9-8", "1-2-3", "a")), (weapon_from, ("r", "x:90", "r:0", "r:90:two"))):
+        for text in wrong:
+            try:
+                parse(text)
+                raise AssertionError(f"{text} must be refused")
+            except argparse.ArgumentTypeError:
+                pass
+
+    # the same clip as a .gltf, with its numbers in a file beside it or inside
+    raw = file.read_bytes()
+    size = struct.unpack_from("<I", raw, 12)[0]
+    head, data = json.loads(raw[20:20 + size]), raw[28 + size:]
+    for uri in ("its numbers.bin", "data:application/octet-stream;base64," + base64.b64encode(data).decode()):
+        (tmp / "its numbers.bin").write_bytes(data)
+        head["buffers"][0]["uri"] = uri.replace(" ", "%20")
+        (tmp / "text.gltf").write_text(json.dumps(head))
+        assert measure(tmp / "text.gltf", events=say, weapon=hold)[0] == R, uri[:40]
 
 
 def kick_tests(run, tmp):
@@ -2082,6 +2565,7 @@ def selftest():
         assert any("TOO CLOSE" in x for x in run("folded", keys=stiff, weapon={}, events={})[2]), "a hand inside the shoulder must be flagged"
         joint_tests(run, tmp)
         hit_tests(run, tmp)
+        weapon_tests(run, tmp)
         kick_tests(run, tmp)
         flow_tests(run, tmp)
         stance_tests(tmp)
@@ -2095,7 +2579,8 @@ if __name__ == "__main__":
     ap.add_argument("-o", default=".", help="output folder")
     ap.add_argument("--stepped", action="store_true", help="build only: blocking pass, hold each pose with no in-betweens")
     ap.add_argument("--loop", action="store_true", help="check only: the clip is meant to cycle")
-    ap.add_argument("--weapon", help="check only: hand:length_cm, e.g. r:90 (only for clips made by 'build')")
+    ap.add_argument("--hits", type=hits_from, help="check only: the frames on which it hits, e.g. 9,24,41, or 8-11,23-26 for the frames in which the game looks for a hit")
+    ap.add_argument("--weapon", type=weapon_from, help="check only: hand:length_cm, e.g. r:90, and r:110:both if the other hand holds it too")
     ap.add_argument("--fps", type=int, help="check only: rate to sample at (default: 30, or the rate of a .bvh)")
     a = ap.parse_args()
     if a.cmd == "selftest":
@@ -2105,9 +2590,10 @@ if __name__ == "__main__":
     elif a.cmd == "build":
         report(*build(a.file, a.o, a.stepped))
     else:
-        w = a.weapon and (a.weapon.split(":")[0], float(a.weapon.split(":")[1]))
-        R, bad, data = measure(a.file, a.loop, a.fps, weapon=w)
+        R, bad, data = measure(a.file, a.loop, a.fps, a.hits, a.weapon)
         Path(a.o).mkdir(parents=True, exist_ok=True)
         out = str(Path(a.o) / Path(a.file).stem)
-        pictures(data, out, sorted({round(i * data[4] / 9) for i in range(10)}), {}, {})
+        hits = {a: name for name, a, _ in windows(a.hits)}
+        rest = [f for f in (round(i * data[4] / 9) for i in range(10)) if all(abs(f - h) > 1 for h in hits)]
+        pictures(data, out, sorted({*rest, *hits}), hits, a.hits or {})
         report(R, bad, [], out)
