@@ -1,4 +1,4 @@
-{"name": "kick_combo", "fps": 30, "length": 54, "loop": false,
+{"name": "flurry_fists", "fps": 30, "length": 54, "loop": false,
  "events": {"hit1_start": 5, "hit1_end": 8, "hit2_start": 12, "hit2_end": 15, "hit3_start": 20, "hit3_end": 23, "hit4_start": 31, "hit4_end": 34, "cancel": 40},
  "keys": [
   {"frame": 0, "name": "guard", "pose": {

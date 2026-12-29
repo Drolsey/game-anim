@@ -1,13 +1,15 @@
 """Turn key poses into a skinned .glb, and measure any humanoid .glb or .bvh clip.
 
   python motion.py build clip.json [-o outdir] [--stepped]   key poses -> .glb + preview + report
+  python motion.py build hit_1.json hit_2.json hit_3.json    the same for every hit of a combo, and then the combo as the game plays it, one hit per click
   python motion.py check clip.glb  [-o outdir] [--loop] [--hits 9,24] [--weapon r:90] [--fps 30]   (or clip.gltf, or clip.bvh in centimetres)
+  python motion.py check hit_1.glb hit_2.glb hit_3.glb --hits 6,6,7 --next 12,12    a combo from another program, one clip per hit
   python motion.py selftest
 
 Clip format: ../references/clip-format.md. Needs numpy and Pillow.
 Maths runs in glTF space: metres, Y up, +Z forward, +X = the character's LEFT.
 """
-import argparse, base64, json, struct, sys
+import argparse, base64, json, struct, subprocess, sys
 from functools import lru_cache
 from itertools import takewhile
 from pathlib import Path
@@ -27,6 +29,11 @@ def gl(v):
     """[forward, right, up] -> glTF axes. Units are left alone."""
     v = np.asarray(v, float)
     return np.stack([-v[..., 1], v[..., 2], v[..., 0]], -1)
+
+
+def ungl(v):
+    """And back: glTF axes -> [forward, right, up]."""
+    return np.stack([v[..., 2], -v[..., 0], v[..., 1]], -1)
 
 
 # Fingers: where each one starts in the hand (along the hand, to the thumb, to the palm) and how long its three bones are, in cm.
@@ -89,7 +96,8 @@ def fail(msg):
 
 
 # ---------- key poses -> curves ----------
-def read_clip(path):
+def read_clip(path, known=None):
+    """A clip, and its keys sorted by control. known: the clips that were solved before this one, see solved()."""
     clip = json.loads(Path(path).read_text(encoding="utf-8"))
     for k in ("name", "length", "keys"):
         if k not in clip:
@@ -150,9 +158,55 @@ def read_clip(path):
     for name, frame in clip.get("events", {}).items():
         if not 0 <= frame <= clip["length"]:
             fail(f"event '{name}' at frame {frame} is outside the clip")
-    if "stance" in clip:
-        join(clip, chans, Path(path).parent / clip["stance"])
+    if {"stance", "after"} & set(clip) or "next" in clip.get("events", {}):
+        connect(clip, chans, Path(path).parent, {} if known is None else known)
     return clip, chans
+
+
+def solved(path, known):
+    """A clip, its keys, its pose on every frame and what solve() had to say. Every hit of a combo needs the one before it, so nothing is worked out twice."""
+    path = Path(path).resolve()
+    if path not in known:
+        known[path] = None
+        clip, chans = read_clip(path, known)
+        known[path] = clip, chans, *solve(clip, chans)
+    if not known[path]:
+        fail(f"{path.name} comes after itself: \"after\" goes round in a circle. The first hit of a combo has none")
+    return known[path]
+
+
+def connect(clip, chans, here, known):
+    """Where a clip starts and ends, if that is up to others: the stance of the game, or the hit that comes before it in a combo."""
+    if clip.get("loop"):
+        fail("a loop never ends, so it cannot start in a stance and return to it, or take over from another clip and hand over to the next: remove one of the two")
+    before = None
+    if "after" in clip:
+        path_before = (here / clip["after"]).resolve()
+        if not path_before.is_file():
+            fail(f"there is no clip at {path_before} to come after. Write where it is as seen from the folder of this clip")
+        before = solved(path_before, known)
+        if "next" not in before[0].get("events", {}):
+            fail(f"{path_before.name} does not say where the next hit takes over: give it the event \"next\", about 5 frames after its hit, when the hand is on its way home")
+    guard = clip["guard"] = before[0]["guard"] if before else {c: keys[0] for c, keys in chans.items() if 0 in keys}
+    for c, keys in chans.items():                     # a hit that leaves out frame 0 was posed from the guard of the first one, whatever the stance puts in its place
+        if c in guard:
+            keys.setdefault(0, guard[c])
+    if "stance" in clip:
+        path = here / clip["stance"]
+        if not path.is_file():
+            fail(f"there is no stance at {path}. Write where it is as seen from the folder of the clip")
+        if "stance" in json.loads(path.read_text(encoding="utf-8")):
+            fail(f"{path} names a stance itself, so it is not one")
+        home = read_clip(path)
+    elif before:                                      # all hits of a combo come home to the same pose
+        home = before[0]["home"]
+    else:
+        home = clip, {c: {0: key} for c, key in guard.items()}
+    clip["home"] = home
+    join(clip, chans, *home)
+    if before:
+        clip |= {"follows": path_before, "first": before[0].get("first") or in_memory(*before[2:4])}
+        join(clip, chans, *before[:2], handover(*before[:4]))
 
 
 def style(clip, s):
@@ -160,21 +214,41 @@ def style(clip, s):
     return clip.get("hands", {}).get(s, "fist" if windows(clip.get("events")) and not clip.get("weapon") else "relaxed")
 
 
-def join(clip, chans, path):
+def handover(clip, chans, W, P):
+    """The pose in which a hit hands over to the next one, as keys of a clip that starts there, with its root back at the origin."""
+    f, world = clip["events"]["next"], clip.get("hands_space") == "world"
+    w, p = ({b: v[f, j] for j, b in enumerate(NAMES)} for v in (W, P))
+    face, chest = w["root"].T, p["spine_03"] + w["spine_03"] @ gl([0, 0, 15]) / 100
+    place = lambda at, of=p["root"]: (ungl(face @ (at - of)) * 100).tolist()
+    turn = lambda b: angles((face @ w[b])[None])[0].tolist()
+    seen = lambda v: ungl(w["spine_03"].T @ v).tolist()                    # as the chest sees it
+    pose = {"root": [0, 0], "root_turn": [0], "hips": place(p["pelvis"]), "hips_rot": turn("pelvis"), "chest_rot": turn("spine_03"), "head_rot": turn("head")}
+    for s, k in (("l", 1), ("r", -1)):
+        pose |= {f"foot_{s}": place(p[f"ball_{s}"] - .02 * UP), f"foot_{s}_rot": turn(f"foot_{s}")}
+        shoulder, elbow, hand = (p[f"{b}_{s}"] for b in ("upperarm", "lowerarm", "hand"))
+        fore, along, thumb = unit(hand - elbow), w[f"hand_{s}"] @ (k * LEFT), w[f"hand_{s}"] @ FWD
+        palm, armed = k * np.cross(fore, across(thumb, fore)), f"blade_{s}" in chans
+        pose |= {f"elbow_{s}": seen(across(elbow - shoulder, unit(hand - shoulder))), f"palm_{s}": seen(palm)}
+        if f"hand_{s}" in chans:
+            pose[f"hand_{s}"] = place(hand, p["root"] if world else chest)
+        if armed:
+            pose[f"blade_{s}"] = ungl(face @ w[f"weapon_{s}"] @ FWD).tolist()
+        else:
+            shape = curve(chans[f"fingers_{s}"], clip["length"], False)[f] if f"fingers_{s}" in chans else HANDS[style(clip, s)]
+            bend = np.degrees(np.arcsin(np.clip([along @ palm, -thumb @ fore], -1, 1)))
+            pose |= {f"fingers_{s}": shape, f"wrist_{s}": (bend - shape[:2]).tolist()}
+    return pose
+
+
+def join(clip, chans, stance, theirs, start=None):
     """Let a clip start in the game's own fight stance, and end there too if it comes back to its guard. The strike in between stays as it is.
 
     The body keeps the pose of the stance until the clip moves it, and gets back to it where the clip gets back to its guard. The front foot
-    still lands where the clip puts it, so after a step from a shorter stance the body ends up a little further on."""
-    if clip.get("loop"):
-        fail("a loop never ends, so it cannot start in a stance and return to it: remove one of the two")
-    if not path.is_file():
-        fail(f"there is no stance at {path}. Write where it is as seen from the folder of the clip")
-    if "stance" in json.loads(path.read_text(encoding="utf-8")):
-        fail(f"{path} names a stance itself, so it is not one")
-    stance, theirs = read_clip(path)
+    still lands where the clip puts it, so after a step from a shorter stance the body ends up a little further on.
+    start: the pose in which the hit before this one hands over, see handover(). Then only the start changes, and stance and theirs are that hit."""
     if clip.get("hands_space") != stance.get("hands_space"):
-        fail("the clip and its stance need the same hands_space")
-    n, weapon, hits = clip["length"], clip.get("weapon", {}), windows(clip.get("events"))
+        fail(f"the clip and {'the hit before it' if start else 'the pose it comes home to'} need the same hands_space")
+    n, weapon, events, hits = clip["length"], clip.get("weapon", {}), clip.get("events", {}), windows(clip.get("events"))
     lo, hi = (max(1, hits[0][1]), min(n - 1, max(z for *_, z in hits))) if hits else (n // 3, n - n // 3)      # what matters happens between these
     feet, manner = ("foot_l", "foot_r"), ("palm", "elbow", "wrist", "fingers")
     places = ("root", "hips", *feet) + (("hand_l", "hand_r") if clip.get("hands_space") == "world" else ())      # in the world, so they travel
@@ -191,10 +265,12 @@ def join(clip, chans, path):
         """What the stance has no say in: how the root turns, how a foot hangs in the air, and an arm that holds a weapon in only one of the two."""
         part, s = c[:-2], c[-1]
         if part not in ("hand", "blade", *manner):
-            return c == "root_turn" or part == "ankle"
+            return part == "ankle" or c == "root_turn" and not start
         armed, there = (f"blade_{s}" in ch for ch in (chans, theirs))
-        return (f"hand_{s}" not in theirs or armed != (armed and there) or (part == "blade" and not armed) or (armed and part in ("wrist", "fingers"))
-                or (weapon.get("offhand") and s != weapon.get("hand", "r")))
+        second = weapon.get("offhand") and s != weapon.get("hand", "r")
+        if start and part == "elbow":                 # a hit goes on with the arms of the one before it, the second arm on a handle too
+            return not second and armed != there
+        return (f"hand_{s}" not in theirs or armed != (armed and there) or (part == "blade" and not armed) or (armed and part in ("wrist", "fingers")) or second)
 
     def near(c, a, b):
         if a is None or b is None:
@@ -213,40 +289,57 @@ def join(clip, chans, path):
             return np.add(v, [*travel, 0][:len(v)]).tolist()
         return np.add(v, [0, 0, 360 * round((last[c][2] - first[c][2]) / 360)]).tolist() if c.endswith("_rot") else v
 
-    old = {c: keys_of(clip, chans, c) for c in sorted({"root", "hips", *feet, "fingers_l", "fingers_r", *chans, *theirs}) if not alone(c)}
-    first, last = ({c: k[pick(k)][0] for c, k in old.items()} for pick in (min, max))
-    pose = {c: k[min(k)][0] for c, k in ((c, keys_of(stance, theirs, c)) for c in old)}
+    old = {c: keys_of(clip, chans, c) for c in sorted({"root", "hips", *feet, "fingers_l", "fingers_r", *chans, *(start or theirs)}) if not alone(c)}
+    pose = {c: start[c] for c in old} if start else {c: k[min(k)][0] for c, k in ((c, keys_of(stance, theirs, c)) for c in old)}
+    first, last = {c: k[0][0] if 0 in k else pose[c] for c, k in old.items()}, {c: k[max(k)][0] for c, k in old.items()}
     ahead = [v["foot_l"][0] - v["foot_r"][0] for v in (first, pose)]
     if ahead[0] * ahead[1] < 0 and min(np.abs(ahead)) > 10:
-        fail("the clip starts with its {} foot in front and the stance with its {} foot: mirror one of the two".format(*("left" if a > 0 else "right" for a in ahead)))
+        fail("the clip starts with its {} foot in front and {} with its {} foot: mirror one of the two".format("left" if ahead[0] > 0 else "right", "the hit before it hands over" if start else "the stance", "left" if ahead[1] > 0 else "right"))
     travel = went = np.subtract(last["root"], first["root"])
-    returns, far = all(near(c, last[c], moved(c, first[c], went)) for c in ("hips", *feet)), norm(went)
+    hit = not start and ("next" in events or "after" in clip)                   # one of a combo: it always comes home, and finds the way there by itself if it has no last pose
+    seen = lambda pose, c: np.subtract(pose[c], pose["hips"])[:2]
+    guard = abs(last["hips"][2] - pose["hips"][2]) < 10 and all(norm(seen(last, c) - seen(pose, c)) < 30 for c in feet)      # does it end on guard, if not quite like the stance?
+    returns = not start and (all(near(c, last[c], moved(c, first[c], went)) for c in ("hips", *feet)) or guard and (hit or 0 not in old["hips"]) or hit and n not in old["hips"])
+    left = returns and hit and norm(went) < 3         # nobody moved the root, so it goes along with the feet
+    if left:
+        went = np.mean([np.subtract(last[c], first[c])[:2] for c in feet], 0)
+        went = went * (np.abs(went) > .3 * np.abs(went).max())                   # straight ahead, unless it goes well to the side
+    far = norm(went)
     if returns and far > 3:
         way = went / far
         front = max(feet, key=lambda c: way @ last[c][:2])
         travel = way * np.clip(way @ np.subtract(last[front], pose[front])[:2], .7 * far, 1.5 * far)
     for c, keys in old.items():
-        order, start, end = sorted(keys), pose[c], moved(c, pose[c], travel)
-        lead = list(takewhile(lambda f: near(c, keys[f][0], first[c]), order))
-        tail = list(takewhile(lambda f: near(c, keys[f][0], last[c]), order[::-1])) if returns and near(c, last[c], moved(c, first[c], went)) else []
+        order, begin, end = sorted(keys), pose[c], moved(c, pose[c], travel)
+        own = keys[order[0]][0] if c.startswith(manner) else first[c]
+        back = returns and (n in keys or c in feet and order[-1] >= lo if hit else near(c, last[c], moved(c, own, went)))
+        lead = list(takewhile(lambda f: near(c, keys[f][0], own), order))
+        # what comes home, and from when on. In a hit of a combo, a part that has not moved yet before it lands still belongs to the start
+        tail = list(takewhile(lambda f: near(c, keys[f][0], last[c]) and not (hit and f < lo and f in lead), order[::-1])) if back else []
         if c.startswith(manner):                      # how a hand is held belongs to the strike: its own keys stay, and if it never changes it is so at the hit
             early = max(1, lo // 2)                   # when an elbow or a palm that is automatic at the hit lets go of the stance: an arm takes a few frames to get there
             if len(lead) == len(order):
-                if 0 in keys and near(c, start, first[c]):
+                if 0 in keys and near(c, begin, own):
                     continue
-                keys = {f: (first[c], "smooth") for f in (early if first[c] is None else lo, hi)}
-            elif order[0] > lo and start is not None and c.startswith(("palm", "elbow")):
+                keys = {f: (own, "smooth") for f in (early if own is None else lo, hi)}
+            elif order[0] > lo and begin is not None and c.startswith(("palm", "elbow")):
                 keys = keys | {early: (None, "smooth")}
-            new = keys | {0: (start, keys.get(0, (0, "smooth"))[1])} | ({n: (end, "smooth")} if returns else {})
+            new = keys | {0: (begin, keys.get(0, (0, "smooth"))[1])} | ({n: (end, "smooth")} if returns else {})
         else:
-            new = keys | {f: (shifted(keys[f][0], first[c], start), keys[f][1]) for f in lead} | {f: (shifted(keys[f][0], last[c], end), keys[f][1]) for f in tail}
+            new = keys | {f: (shifted(keys[f][0], own, begin), keys[f][1]) for f in lead} | {f: (shifted(keys[f][0], last[c], end), keys[f][1]) for f in tail}
             if c in ("root", "hips", *feet):          # on the way to a key that stays they bend towards it. What stays: the body at the hits, a foot that stands somewhere else, a kick
                 known = [f for f in order if f in lead or f in tail or f == order[-1] or (not .5 < keys[f][0][2] < 15 if c in feet else lo <= f <= hi)]
                 by = np.transpose([np.subtract(new[f][0], keys[f][0]) for f in known])
                 new |= {f: (np.add(keys[f][0], [np.interp(f, known, d) for d in by]).tolist(), keys[f][1]) for f in order if f not in known}
+            if 0 not in keys:
+                new[0] = begin, "smooth"
             if returns and not tail:
-                new[n] = (end, "smooth")
+                new[n] = end, "smooth"
         chans[c] = new
+    if left or returns and "next" in events:          # whenever the next click comes, the feet stand where the next hit expects them: seen from the root as in the stance
+        pace, end = clip.get("fps", 30) / 30, chans["root"][n]
+        at = events.get("next", min(hi + round(5 * pace), n - round(8 * pace)))
+        chans["root"] = ({0: chans["root"][0], round(2 * pace): chans["root"][0]} if left else {f: v for f, v in chans["root"].items() if f < at}) | {at: end, n: end}
 
 
 def windows(events):
@@ -456,6 +549,11 @@ def rot(a):
     sy, o, i = -sy, np.zeros_like(cl), np.ones_like(cl)
     mat = lambda *r: np.stack(r, -1).reshape(-1, 3, 3)
     return mat(cy, o, sy, o, i, o, -sy, o, cy) @ mat(i, o, o, o, cl, -sl, o, sl, cl) @ mat(ct, -st, o, st, ct, o, o, o, i)
+
+
+def angles(m):
+    """And back: turns as lean, tilt and turn in degrees."""
+    return np.degrees(np.stack([-np.arcsin(np.clip(m[:, 1, 2], -1, 1)), np.arctan2(m[:, 1, 0], m[:, 1, 1]), -np.unwrap(np.arctan2(m[:, 0, 2], m[:, 2, 2]))], 1))
 
 
 def basis(main, side):
@@ -839,6 +937,9 @@ def solve(clip, chans, stepped=False):
             palm = palm + (1 - faced_by) * (where @ FACING - 3 * np.maximum(where[:, 3:] - .5, 0) * UP) * [k, 1, 1]
         # captured is set by kimodo.py: the elbows come from a take, so the palms do not move them
         trust = 4 if clip.get("captured") else 36 - (6 if armed else 22) * bent_by, 25 if armed else 15 - 3 * faced_by, 30 / np.maximum(faced_by, 1e-6)
+        if "first" in clip:                           # a hit of a combo starts with the arms of the one before it
+            trust = [np.broadcast_to(t, (n + 1, 1)).copy() for t in trust]
+            trust[0][0] = trust[1][0] = 4
 
         def reach(edge, pull, clear=None):
             """The whole arm, for an edge and what is in the way of its elbow (see arm): elbow, hand, where the elbow points, how far short it falls, then the forearm, its thumb side
@@ -1031,6 +1132,13 @@ def quats(m):
         q = np.linalg.eigh(k)[1][:, -1]               # eigh reads the lower triangle
         out[i] = -q if i and q @ out[i - 1] < 0 else q
     return out
+
+
+def in_memory(W, P):
+    """What read_glb() would say about poses from solve()."""
+    M, rest = np.tile(np.eye(4), (*P.shape[:2], 1, 1)), np.tile(np.eye(4), (len(NAMES), 1, 1))
+    M[..., :3, :3], M[..., :3, 3], rest[:, :3, 3] = W, P, REST
+    return NAMES, PARENT, M, rest
 
 
 def write_glb(path, clip, W, P):
@@ -1268,6 +1376,15 @@ def degrees_of(m):
     return np.degrees(np.arccos(np.clip((np.trace(m, axis1=-2, axis2=-1) - 1) / 2, -1, 1)))
 
 
+def on_spot(pose, rest, B, under="pelvis"):
+    """Where the joints of one pose are, seen from the floor under the hips (or from the root, if there is one) and the way the root faces (metres)."""
+    p = pose[:, :3, 3] - (pose[B[under], :3, 3] if under in B else 0) * np.array([1, 0, 1])
+    if "root" in B:
+        turn = pose[B["root"], :3, :3] @ rest[B["root"], :3, :3].T
+        p = p @ (turn / np.cbrt(np.linalg.det(turn)))
+    return p
+
+
 def halfway(gap):
     """gap: how far something still is from its pose at the hit, one value per frame, ending on the hit. When was it last half way there?"""
     f = int(np.flatnonzero(gap >= gap.max() / 2)[-1])
@@ -1288,6 +1405,9 @@ HIT_LIMITS = {False: (13, 5.5, 50, 75), True: (11, 5.5, 70, 130)}
 # The same for 32 motion-captured kicks: top speed of the foot against the hips and of the hip joint behind it (m/s), how far the knee folds first
 # and how far from straight it still is at its longest (degrees).
 KICK_LIMITS = 12, 3.5, 45, 25
+
+# A strike is over when hands, feet and head are at most this far from where they are on guard (cm).
+FINISHED = 25
 
 # A wrist counts as broken past these: to the palm, to the back, to the thumb, to the little finger (degrees). Real strikes stay well inside.
 WRIST_LIMITS = 75, 70, 38, 45
@@ -1547,8 +1667,9 @@ def armed(X, D, rest, B, hands, weapon, fps, hits, fast):
     if weapon.get("offhand"):
         place = np.einsum("fji,fj->fi", D[:, h if w is None else w], X[:, B[f"hand_{o}"]] - grip[::k])
         gap = norm(place - np.median(place, 0)) * 100
-        if (gap > SLIP).sum() > 1:
-            bad.append(f"HAND OFF THE HANDLE  hand_{o} is {gap.max():.0f} cm from its place on the handle at f{int(gap.argmax())} ({', '.join(f'f{a}-f{z}' for a, z in spans(gap > SLIP))}). Fine if it lets go on purpose")
+        loose = gap > weapon.get("slip", SLIP)
+        if loose.sum() > 1:
+            bad.append(f"HAND OFF THE HANDLE  hand_{o} is {gap.max():.0f} cm from its place on the handle at f{int(gap.argmax())} ({', '.join(f'f{a}-f{z}' for a, z in spans(loose))}). Fine if it lets go on purpose")
 
     # And the whole weapon, handle included, stays out of the body
     if BODY <= set(B):
@@ -1570,9 +1691,14 @@ def armed(X, D, rest, B, hands, weapon, fps, hits, fast):
     return R, bad, (s, grip, blade, grip + blade * long)
 
 
-def measure(path, loop=False, fps=None, events=None, weapon=None):
-    """events: as in a clip, hit_start and so on. weapon: as in a clip, {"hand", "length", "offhand"}. Returns (facts, problems, data for the pictures)."""
-    if Path(path).suffix.lower() == ".bvh":
+def measure(path, loop=False, fps=None, events=None, weapon=None, home=None):
+    """path: a file, or what read_glb() says about one. events: as in a clip, hit_start and so on. weapon: as in a clip, {"hand", "length", "offhand"}.
+    home: the pose a strike should end in, as what read_glb() says about a clip that starts in it. Without it that is the first pose of the clip.
+    Returns (facts, problems, data for the pictures)."""
+    if isinstance(path, tuple):
+        names, parent, M, rest = path
+        fps = fps or 30
+    elif Path(path).suffix.lower() == ".bvh":
         names, parent, M, rest, fps = read_bvh(path, fps)
     else:
         fps = fps or 30
@@ -1776,7 +1902,118 @@ def measure(path, loop=False, fps=None, events=None, weapon=None):
             bad.append(f"HIT WINDOW MISSES THE SWING  {named}{limb} is fastest at f{hit}, window is f{a}-f{z}")
         if not i and events.get("cancel", z) < z:
             bad.append(f"CANCEL BEFORE THE HIT  cancel is f{events['cancel']}, window is f{a}-f{z}: the attack could be cancelled before it lands")
+        if events.get("next", z) < z:
+            bad.append(f"NEXT BEFORE THE HIT  next is f{events['next']}, window is f{a}-f{z}: a quick click would start the next hit before this one lands. Put it about 5 frames after the hit")
+    if aims:                                          # a strike that stops before the body is back on guard looks cut off in a game
+        names, _, first, rest0 = home or (names, parent, M, rest)
+        B0 = find_bones(names)
+        ends = [b for b in ("hand_l", "hand_r", "foot_l", "foot_r", "head") if b in B and b in B0]
+        there, now = on_spot(first[0], rest0, B0), on_spot(M[-1], rest, B)
+        gone = np.array([norm(now[B[b]] - there[B0[b]]) for b in ends]) * 100
+        if gone.max() > FINISHED:
+            bad.append(f"ENDS HALFWAY  the clip stops with {ends[int(gone.argmax())]} {gone.max():.0f} cm from where it is on guard, so it looks cut off in a game: "
+                       "let it run on until the whole body is back. Fine if the next clip always starts in this very pose")
     return R, bad, (X, M, B, parent, n, fps, weapon, hands)
+
+
+# ---------- a combo as the game plays it ----------
+BLEND = .12                                           # how long a game takes to fade from one attack to the next (seconds)
+# How far a hit may start from the pose in which the one before it hands over: hips, feet and head, and a hand. And how far the hand or the foot that has just hit may
+# still be from its place on guard (cm)
+JUMPS, STILL_OUT = (8, 15), (30, 15)
+# The moments of a click, from the event "next" (0) to the end of the clip (1)
+CLICKS = (0, "the quickest click"), (.5, "a click half way home"), (1, "a click back on guard")
+SEEN = "FOOT SLIDE", "THROUGH", "KNEE", "ELBOW", "BROKEN", "SPINNING", "TIP JUMPS", "HAND OFF"       # the faults that a bad hand-over can put into a good clip
+# In between, every limb fades on its own. So the second hand may be this far from the handle, and a foot may sink that deep (cm): hand IK and foot IK in the game close such gaps
+FADING, SINKS = 10, 4
+
+
+def played(clips, clicks, fps):
+    """What a player sees: every clip fades in over the one before it, which runs on meanwhile, and the character goes on from where it is. Montages in Unreal
+    do that, and only the newest one moves the character.
+
+    clips: what read_glb() says about each of them. clicks: for all but the last, the frame on which the next one starts. A clip that is over stays in its last pose.
+    Returns the same for the whole, and the frame on which each clip starts."""
+    names, parent, _, rest = clips[0]
+    root, inv, deep = find_bones(names).get("root"), np.linalg.inv, [0] * len(names)
+    for j in range(len(names)):
+        p = parent[j]
+        while p >= 0:
+            p, deep[j] = parent[p], deep[j] + 1
+    order, above = np.argsort(deep, kind="stable"), lambda pose: np.concatenate([pose, np.eye(4)[None]])[parent]      # a bone without a parent hangs in the world
+    spot, steps = [], []
+    for _, _, M, _ in clips:                          # each clip on the spot where the first one starts, and how its root goes from frame to frame
+        went = M[:, root] @ inv(clips[0][2][0, root]) if root is not None else np.tile(np.eye(4), (len(M), 1, 1))
+        spot.append(inv(went)[:, None] @ M)
+        steps.append(inv(went[:-1]) @ went[1:])
+
+    def mixed(a, b, w):
+        """Two poses mixed bone by bone."""
+        size = [norm(np.swapaxes(m[:, :3, :3], 1, 2)) for m in (a, b)]
+        u, _, v = np.linalg.svd((1 - w) * a[:, :3, :3] / size[0][:, None] + w * b[:, :3, :3] / size[1][:, None])
+        out = (1 - w) * a + w * b
+        out[:, :3, :3] = u @ v * ((1 - w) * size[0] + w * size[1])[:, None]
+        return out
+
+    out, starts, at = [], [], np.eye(4)
+    for i, M in enumerate(spot):
+        starts.append(len(out))
+        for k in range(clicks[i] if i < len(clicks) else len(M)):
+            pose, step, w = M[min(k, len(M) - 1)], steps[i][k - 1] if 0 < k < len(M) else np.eye(4), min(1, k / fps / BLEND)
+            if i and w < 1:
+                before, f = spot[i - 1], clicks[i - 1] + k
+                was = before[min(f, len(before) - 1)]
+                local, pose = mixed(inv(above(was)) @ was, inv(above(pose)) @ pose, w), pose.copy()
+                for j in order:
+                    pose[j] = (pose[parent[j]] if parent[j] >= 0 else np.eye(4)) @ local[j]
+            at = at @ step
+            out.append(at @ pose)
+    return (names, parent, np.array(out), rest), starts
+
+
+def combo(hits, fps):
+    """Goes through a combo click by click, the way a game plays it: does each hit take over from the one before it without a jump, however late the click comes?
+
+    hits: for each of them its name, what read_glb() says about it, its events, its weapon and the problems it has by itself. Returns facts and problems."""
+    R, bad, ms = [], [], lambda f: f"f{f} ({f * 1000 / fps:.0f} ms)"
+    limb = lambda text: next((w for w in text.replace(",", " ").split() if w[:-2] in ("hand", "foot", "arm", "elbow", "knee", "shoulder")), "")
+    kind = lambda text: (text.split("  ")[0], limb(text))
+    for name, (_, _, M, _), events, *_ in hits:
+        lands = [ms(a if a == z else a + 1) for _, a, z in windows(events)]
+        R.append(f"{name}: " + ", ".join(([f"lands at {' and '.join(lands)}"] if lands else []) + ([f"the next click takes over from {ms(events['next'])}"] if "next" in events else []) + [f"on guard again at {ms(len(M) - 1)}"]))
+    for (one, old, events, *_), (two, new, then, weapon, own) in zip(hits, hits[1:]):
+        rest, B, s, n = old[3], find_bones(old[0]), events["next"], len(old[2]) - 1
+        ends = [b for b in ("hand_l", "hand_r", "foot_l", "foot_r", "head", "pelvis") if b in B]
+        leaves, back, starts = ({b: on_spot(pose, rest, B, "root")[B[b]] * 100 for b in ends} for pose in (old[2][s], old[2][-1], new[2][0]))
+        gap = {b: norm(leaves[b] - starts[b]) for b in ends}
+        worst = max(ends, key=lambda b: gap[b] / JUMPS[b[:4] == "hand"])
+        if gap[worst] > JUMPS[worst[:4] == "hand"]:
+            bad.append(f"JUMPS INTO THE NEXT  {two} starts with {worst} {gap[worst]:.0f} cm from where {one} hands over at f{s}: give it \"after\", so that it starts in that pose")
+        soon = windows(then)[0][1] if windows(then) else n
+        if soon < BLEND * fps - .5:
+            bad.append(f"LANDS TOO SOON  {two} hits at {ms(soon)}, while the game is still fading it in ({BLEND * 1000:.0f} ms), so after a late click its wind-up is lost: let it hit on f{int(np.ceil(BLEND * fps))} or later")
+        if weapon is None and windows(events):        # does the arm or the leg that has just hit come home first?
+            a, z = windows(events)[-1][1:]
+            X = old[2][..., :3, 3]
+            speed = {b: norm(np.diff(X[:, B[b]] - X[:, B["pelvis"]], axis=0))[max(0, a - 1):z + 1].max() for b in ends[:4]}
+            struck = max(speed, key=speed.get)
+            out = norm((starts[struck] - starts["pelvis"]) - (back[struck] - back["pelvis"]))
+            if out > STILL_OUT[struck[:4] == "foot"]:
+                bad.append(f"STILL OUT  {two} starts with {struck} {out:.0f} cm from its place on guard, left over from {one}. When the click comes late, that {'leg' if struck[0] == 'f' else 'arm'} shoots out again for nothing: "
+                           f"put \"next\" of {one} a little later, or bring it home sooner")
+        known = set(map(kind, own))
+        for part, click in CLICKS:                    # the new hit, as it looks when it fades in over the old one
+            f = round(s + part * (n - s))
+            (_, _, M, _), (_, start) = played([old, new], [f], fps)
+            for side in "lr":
+                foot = [B[b] for b in (f"foot_{side}", f"ball_{side}") if b in B]
+                deep = (rest[foot[-1], 1, 3] - M[:, foot[-1], 1, 3]) * 100
+                M[:, foot, 1, 3] += (np.where(deep < SINKS, deep, 0).clip(0) / 100)[:, None]
+            for b in measure((*new[:2], M[start:], rest), False, fps, then, weapon and weapon | {"slip": FADING}, hits[0][1])[1]:
+                if b.startswith(SEEN) and kind(b) not in known:
+                    known.add(kind(b))                # once is enough, a later click mostly shows the same
+                    bad.append(f"BETWEEN TWO HITS  {two} after {click} (f{f} of {one}): {b}")
+    return R, bad
 
 
 # ---------- pictures ----------
@@ -1785,7 +2022,8 @@ H = 230
 INK = {"_l": "#2f6fdb", "_r": "#e07b00"}
 
 
-def painter(data):
+def painter(data, several=False):
+    """several: more than one hit, each with its own hand or foot."""
     X, M, B, parent, n, fps, weapon, hands = data
     inv, links, tip = {j: k for k, j in B.items() if not k.startswith(HELPERS[1:])}, [], None
     for j in inv:                                     # nearest mapped ancestor, so twist and helper bones are skipped
@@ -1800,7 +2038,9 @@ def painter(data):
         pts = np.concatenate([pts, tip])
     pts = np.concatenate([pts, pts * [1, 0, 1]])
     ends = ["hand_r", "hand_l"] + [f"foot_{s}" for s in "rl" if np.ptp(X[:, B[f"foot_{s}"], 1]) > .3]       # a foot only when it kicks
-    trail = tip if weapon else max((X[:, B[b]] for b in ends), key=lambda p: norm(np.diff(p - X[:, B["pelvis"]], axis=0)).max())
+    trails = [tip] if weapon else [X[:, B[b]] for b in ends]
+    speed = [norm(np.diff(p - X[:, B["pelvis"]], axis=0)) for p in trails]
+    trail = lambda since, f: trails[int(np.argmax([v[since:f].max() if several else v.max() for v in speed]))][since:f + 1]
 
     def camera(az, el):
         """right, up, and towards the viewer"""
@@ -1823,7 +2063,7 @@ def painter(data):
         for v in (LEFT, FWD):
             d.line([o(g - v * .6), o(g + v * .6)], fill="#c9ced6")
         if f:
-            d.line([o(p) for p in trail[max(0, f - 8):f + 1]], fill="#e5484d", width=2)
+            d.line([o(p) for p in trail(max(0, f - 8), f)], fill="#e5484d", width=2)
         for a, b in links:
             d.line([o(X[f, a]), o(X[f, b])], fill=INK.get(inv[b][-2:], "#30343b"), width=4)
         for s in hands:
@@ -1873,9 +2113,13 @@ def painter(data):
     return view, draw, close
 
 
-def pictures(data, out, frames, labels, events):
-    n, fps = data[4], data[5]
-    view, draw, close = painter(data)
+def pictures(data, out, frames, labels, events, far=False):
+    """far: he goes a long way, so the sheet shows him on the spot and only the .gif shows the way."""
+    X, _, B, _, n, fps, weapon, _ = data
+    if far:
+        away = X[:, B.get("root", B["pelvis"])] * [1, 0, 1]
+        spot = X - away[:, None], *data[1:6], weapon and (weapon[0], weapon[1] - away, weapon[2], weapon[3] - away), data[7]
+    view, draw, close = painter(spot if far else data, far)
     vs = [(name, *view(az, el)) for name, az, el in VIEWS]
     cw, small = max(150, max(w for _, _, w in vs)), H // 2
     sheet = Image.new("RGB", (70 + cw * len(frames), 34 + H * 3 + small * 2), "white")
@@ -1892,6 +2136,9 @@ def pictures(data, out, frames, labels, events):
     for c, f in enumerate(frames):
         d.text((74 + cw * c, 4), f"f{f}  {f * 1000 / fps:.0f} ms\n{labels.get(f, '')}", fill="black")
     sheet.save(f"{out}_sheet.png")
+    if far:
+        view, draw, close = painter(data, far)
+        vs = [(name, *view(az, el)) for name, az, el in VIEWS]
     ims = []
     for f in range(n + 1):
         im = Image.new("RGB", (sum(max(w, 150) for _, _, w in vs) + 150, H + 22), "white")
@@ -1909,23 +2156,63 @@ def pictures(data, out, frames, labels, events):
     ims[0].save(f"{out}.gif", save_all=True, append_images=ims[1:], duration=(np.diff(edges) * 10).tolist(), loop=0)
 
 
-def report(R, bad, notes, out):
+def report(R, bad, notes, *out):
     print("\n".join(["MEASURED"] + [f"  {r}" for r in R] + ["", "PROBLEMS" if bad or notes else "PROBLEMS  none found by measurement"]
-                    + [f"  {b}" for b in notes + bad] + ["", f"PREVIEW  {out}.gif  {out}_sheet.png"]))
+                    + [f"  {b}" for b in notes + bad] + [""] + [f"PREVIEW  {o}.gif  {o}_sheet.png" for o in out]))
 
 
-def build(path, outdir, stepped=False):
-    clip, chans = read_clip(path)
+def told(names, R, bad, out):
+    print("\n=== the combo: " + " -> ".join(names))
+    report(R, bad, [], *out)
+
+
+def build(path, outdir, stepped=False, known=None):
+    clip, chans, W, P, notes = solved(path, {} if known is None else known)
+    if stepped:
+        W, P, notes = solve(clip, chans, stepped)
     Path(outdir).mkdir(parents=True, exist_ok=True)
     out = str(Path(outdir) / (clip["name"] + ("_blocking" if stepped else "")))
-    W, P, notes = solve(clip, chans, stepped)
     write_glb(out + ".glb", clip, W, P)
     ev = clip.get("events", {})
-    R, bad, data = measure(out + ".glb", clip.get("loop", False), clip.get("fps", 30), ev, clip.get("weapon"))
+    R, bad, data = measure(out + ".glb", clip.get("loop", False), clip.get("fps", 30), ev, clip.get("weapon"), clip.get("first"))
     if stepped:                                       # held poses jump by design, so only pose faults mean anything here
         bad, notes = ([b for b in x if not b.startswith(("POP", "FOOT SLIDE", "ARM LEADS", "EVERYTHING", "SOFT HIT", "HIT WINDOW MISSES", "SPINNING", "ELBOW FLIPS", "KNEE JUMPS", "FLAT BLADE", "TIP JUMPS", "ROBOT STOPS", "OVER-TWIST", "ROOT "))] for x in (bad, notes))
     pictures(data, out, sorted({k["frame"] for k in clip["keys"]}), {k["frame"]: k.get("name", "") for k in clip["keys"]}, ev)
     return R, bad, notes, out
+
+
+def follow(path, known):
+    """The hits of the combo that ends with this clip, for chain()."""
+    hits, path, rates = [], Path(path).resolve(), set()
+    while path:
+        clip, _, W, P, _ = known[path]
+        hits.insert(0, (clip["name"], in_memory(W, P), clip.get("events", {}), clip.get("weapon")))
+        rates.add(clip.get("fps", 30))
+        path = clip.get("follows")
+    if len(rates) > 1:
+        fail("all hits of a combo need the same fps")
+    return hits, *rates
+
+
+def chain(hits, fps, outdir):
+    """Plays a combo with quick and with late clicks. hits: for each of them its name, what read_glb() says about it, its events and its weapon.
+    Returns their names, facts and problems, and where the previews are."""
+    hits = [(name, M, events, weapon, measure(M, False, fps, events, weapon, hits[0][1])[1]) for name, M, events, weapon in hits]
+    names = [hit[0] for hit in hits]
+    shared = "".join(takewhile(lambda c: c, (a if len(set(cs)) == 1 else "" for cs in zip(*names) for a in cs[0]))).rstrip("_- 0123456789")
+    title, R, bad, out = shared or f"{names[0]}_to_{names[-1]}", *combo(hits, fps), []
+    Path(outdir).mkdir(parents=True, exist_ok=True)
+    for tag, late in (("quick_clicks", 0), ("late_clicks", 1)):
+        nexts = [len(M) - 1 + round(.2 * fps) if late else events["next"] for _, (_, _, M, _), events, *_ in hits[:-1]]
+        film, starts = played([hit[1] for hit in hits], nexts, fps)
+        lands = [(start + a + (z > a), name) for start, (name, _, events, *_) in zip(starts, hits) for _, a, z in windows(events)]
+        clicks = {f + k: f"{k * 1000 / fps:.0f} ms after the click" if k else "click" for f in starts[1:] for k in ((round(fps / 15), round(fps / 7.5)) if late else (0,))}
+        labels = clicks | dict(lands[late:]) | {len(film[2]) - 1: "on guard"}
+        out.append(str(Path(outdir) / f"{title}_{tag}"))
+        pictures(measure(film, False, fps, None, hits[0][3])[2], out[-1], sorted(labels), labels, {f"click {i}": f for i, f in enumerate(starts, 1)}, True)
+        if not late and len(lands) > 1:
+            R.append(f"clicked as fast as it goes it lands at {', '.join(f'f{f}' for f, _ in lands)}: every {np.mean(np.diff([f for f, _ in lands])) * 1000 / fps:.0f} ms")
+    return names, R, bad, out
 
 
 def kimodo_bvh(path, data):
@@ -2126,17 +2413,17 @@ def hit_tests(run, tmp):
         found = order(hips, (6, 10) if told else (7, 10)) & {"ARM LEADS THE BODY", "EVERYTHING AT ONCE"}
         assert found == told, (hips, found)
 
-    # a combo is measured hit by hit, and only the one that is weak is called weak
-    combo = json.loads((Path(__file__).resolve().parents[1] / "references" / "examples" / "combo.json").read_text())
-    def chain(change=lambda keys: None, **moved):
-        keys = json.loads(json.dumps(combo["keys"]))
+    # a clip with several hits is measured hit by hit, and only the one that is weak is called weak
+    flurry = json.loads((Path(__file__).resolve().parents[1] / "references" / "examples" / "flurry_fists.json").read_text())
+    def several(change=lambda keys: None, **moved):
+        keys = json.loads(json.dumps(flurry["keys"]))
         change({k["frame"]: k["pose"] for k in keys})
-        return run("chain", keys=keys, length=combo["length"], weapon={}, life="ready", events=combo["events"] | moved)[:2]
-    R, bad = chain()
-    assert not bad and [r.split(" ")[1] for r in R if r.startswith("hit") and "m/s" in r and "order" not in r] == ["hand_l", "hand_r", "hand_l"], (R, bad)
-    found = chain(lambda pose: (pose[13].update(hand_r=[38, 14, 0]), pose[15].update(hand_r=[38, 14, 0])))[1]
+        return run("several", keys=keys, length=flurry["length"], weapon={}, life="ready", events=flurry["events"] | moved)[:2]
+    R, bad = several()
+    assert not bad and [r.split(" ")[1] for r in R if r.startswith("hit") and "m/s" in r and "order" not in r] == ["hand_l", "hand_r", "hand_l", "foot_r"], (R, bad)
+    found = several(lambda pose: (pose[13].update(hand_r=[38, 14, 0]), pose[15].update(hand_r=[38, 14, 0])))[1]
     assert [b[:14] for b in found if b.startswith("SOFT")] == ["SOFT HIT  hit2"], found
-    found = chain(hit3_start=25, hit3_end=28)[1]
+    found = several(hit3_start=25, hit3_end=28)[1]
     assert [b[:35] for b in found if b.startswith("HIT")] == ["HIT WINDOW MISSES THE SWING  hit3: "], found
 
 
@@ -2224,9 +2511,9 @@ def weapon_tests(run, tmp):
         found = broken(path, change)
         assert found == told, (path.stem, told, found)
 
-    # a combo from elsewhere is measured hit by hit once somebody says where it hits, also without a bone for the weapon
-    build(folder / "katana_combo.json", tmp)
-    file, say, hold = tmp / "katana_combo.glb", hits_from("46,10,28-31,19"), weapon_from("r:78:both")
+    # several cuts in one clip from elsewhere are measured hit by hit once somebody says where they hit, also without a bone for the weapon
+    build(folder / "flurry_katana.json", tmp)
+    file, say, hold = tmp / "flurry_katana.glb", hits_from("46,10,28-31,19"), weapon_from("r:78:both")
     assert say == {"hit1_start": 10, "hit2_start": 19, "hit3_start": 28, "hit3_end": 31, "hit4_start": 46} and hold == {"hand": "r", "length": 78, "offhand": True}, (say, hold)
     R, _, data = measure(file)
     assert any("--hits 9,18,28,45" in r for r in R), R
@@ -2508,6 +2795,148 @@ def stance_tests(tmp):
         raise AssertionError(f"{wrong} must be refused")
 
 
+def combo_tests(tmp):
+    """A combo with one clip per hit: each hit is finished, starts where the one before it hands over, and every fault between two of them is noticed."""
+    home, here = Path(__file__).resolve().parents[1] / "references" / "examples", tmp / "combo"
+    here.mkdir()
+    fists, cuts = (sorted(home.glob(f"{name}_[1-9]_*.json")) for name in ("fists", "katana"))
+    names = lambda bad: [b.split("  ")[0] for b in bad]
+    joint = [i for i, b in enumerate(NAMES) if not b.startswith((*FINGERS, "weapon_l"))]        # what has to be in the same place when one hit takes over from another
+
+    def copy(files, change={}, **more):
+        """The clips of a combo in a folder of their own, with some of them changed: {the number of the hit: what to do with it}."""
+        for i, f in enumerate(files, 1):
+            clip = json.loads(f.read_text()) | (more if i == 1 else {})
+            change.get(i, lambda clip: None)(clip)
+            (here / f.name).write_text(json.dumps(clip))
+        return [here / f.name for f in files]
+
+    def play(files, known=None):
+        """The problems of every hit, those of the combo, and the hits themselves. known: gets what the builder says about each file."""
+        known = {} if known is None else known
+        solved(files[-1], known)
+        hits, fps = follow(files[-1], known)
+        return (*judge(hits, fps), hits)
+
+    def judge(hits, fps=30):
+        own = [measure(M, False, fps, events, weapon, hits[0][1])[1] for _, M, events, weapon in hits]
+        return own, combo([(*hit, bad) for hit, bad in zip(hits, own)], fps)[1]
+
+    def apart(a, b):
+        """How far two poses are from each other, both seen from their root: cm, and degrees."""
+        a, b = (np.linalg.inv(m[0]) @ m[joint] for m in (a, b))
+        return norm(a[:, :3, 3] - b[:, :3, 3]).max() * 100, degrees_of(np.swapaxes(a[:, :3, :3], -1, -2) @ b[:, :3, :3]).max()
+
+    # all eight hits of the two examples are clean, and so are the combos, also from another stance. Every hit starts in the pose in which the one before
+    # it hands over, and ends in the one in which the first begins: seen from the root, which starts at zero and is at rest from then on
+    narrow = json.loads((home / "stance.json").read_text())
+    for k in narrow["keys"]:
+        k["pose"] |= {c: [x + dx, *yz] for c, dx in (("foot_l", -9), ("foot_r", 11)) for x, *yz in [k["pose"][c]] if c in k["pose"]}
+    (here / "narrow.json").write_text(json.dumps(narrow))
+    for files, more in ((fists, {}), (cuts, {}), (fists, {"stance": str(home / "stance.json")}), (fists, {"stance": "narrow.json"})):
+        own, bad, hits = play(copy(files, **more))
+        assert not any(own) and not bad, (files[0].stem, more, own, bad)
+        first = hits[0][1][2][0]
+        for i, (name, (*_, M, _), events, _) in enumerate(hits):
+            cm, deg = apart(M[-1], first)
+            assert cm < 1 and deg < 4, f"{name} ends {cm:.1f} cm and {deg:.0f} deg from the guard"
+            root, there = ungl(M[:, 0, :3, 3]) * 100, events.get("next", len(M) - 1)
+            assert np.abs(root[0]).max() < .01 and norm(root[there:] - root[-1]).max() < .5, f"{name}: the root is at {root[there]} and goes on to {root[-1]}"
+            if i:
+                cm, deg = apart(M[0], hits[i - 1][1][2][hits[i - 1][2]["next"]])
+                assert cm < 1 and deg < 8, f"{name} starts {cm:.1f} cm and {deg:.0f} deg from where {hits[i - 1][0]} hands over"
+
+    # what may be left out: the first pose, which is the guard of the first hit until the hand-over takes its place, then the last one and the root.
+    # A hit finds its way home by itself, and its root goes along with the feet
+    guard = json.loads(fists[0].read_text())["keys"][0]["pose"]
+    whole = play(copy(fists))[2]
+    said = play(copy(fists, {2: lambda clip: clip["keys"].insert(0, {"frame": 0, "pose": guard})}))[2]
+    assert all(np.array_equal(a[1][2], b[1][2]) for a, b in zip(whole, said)), "a first pose that is left out must be the guard of the first hit"
+    def short(clip):
+        clip["keys"] = [k | {"pose": {c: v for c, v in k["pose"].items() if c != "root"}} for k in clip["keys"][:-1]]
+    own, bad, less = play(copy(fists, dict.fromkeys(range(1, 5), short)))
+    assert not any(own) and not bad, (own, bad)
+    for (name, (*_, M, _), *_), (*_, L, _) in ((a, b[1]) for a, b in zip(whole, less)):
+        assert apart(L[-1], less[0][1][2][0])[0] < 1.5 and norm(L[-1, 0, :3, 3] - M[-1, 0, :3, 3]) < .03, (name, apart(L[-1], less[0][1][2][0]), L[-1, 0, :3, 3], M[-1, 0, :3, 3])
+
+    # single strikes become the hits of a combo with nothing but the two words, whatever the stance. This is the table in references/strikes.md
+    takes_over = {"jab": 13, "cross_punch": 13, "uppercut": 14, "body_shot": 14, "overhand": 15, "rear_hook": 16, "lead_hook": 17, "shove": 19, "front_kick": 21, "low_kick": 22,
+                  "roundhouse": 24, "side_kick": 26, "spin_kick": 29, "thrust": 12, "slash": 13, "backhand": 15}
+    for stance, *strikes in ((None, "low_kick", "jab", "overhand", "lead_hook", "body_shot"), ("narrow.json", "front_kick", "lead_hook", "uppercut", "jab", "rear_hook", "jab"),
+                             (str(home / "stance.json"), "shove", "jab", "roundhouse", "lead_hook", "cross_punch"), ("narrow.json", "side_kick", "jab", "spin_kick", "lead_hook", "body_shot", "jab"),
+                             (None, "slash", "backhand", "thrust", "backhand")):
+        files = []
+        for i, strike in enumerate(strikes):
+            clip = json.loads((home / f"{strike}.json").read_text()) | ({"after": files[-1].name} if i else {"stance": stance} if stance else {})
+            clip["events"] |= {"next": takes_over[strike]} if i < len(strikes) - 1 else {}
+            files.append(here / f"{i}_{strike}.json")
+            files[-1].write_text(json.dumps(clip))
+        own, bad, _ = play(files, known := {})
+        assert not any(own) and not bad and not any(said for *_, said in known.values()), (stance, strikes, own, bad, [said for *_, said in known.values()])
+
+    # what a player sees: the first hit until the click, then the next one from where the character is by now, faded in over the old one, which runs on meanwhile
+    (*_, one, _), (*_, two, _) = whole[0][1], whole[1][1]
+    for click in (12, 20, 28, 40):
+        (*_, film, _), starts = played([whole[0][1], whole[1][1]], [click], 30)
+        stood = film[min(click, 28), 0]
+        assert starts == [0, click] and len(film) == click + len(two), (starts, len(film))
+        assert np.allclose(film[:click + 1], one[np.minimum(np.arange(click + 1), 28)]), "nothing may change before the click"
+        assert np.allclose(film[click + 4:], stood @ two[4:]) and np.allclose(film[click:, 0], stood @ two[:, 0]), "the new hit moves the character from the click on, and once it is faded in it is all there is"
+        steps = norm(np.diff(film[click - 1:click + 4, :, :3, 3], axis=0)).max() * 100
+        assert steps < 20, f"after a click at f{click} something jumps {steps:.0f} cm in one frame"
+
+    # each fault is noticed when it is put into a good combo, and only that one
+    def found(own, bad, *_):
+        return {b for hit in own for b in names(hit)}, set(names(bad))
+
+    def early(clip):                                  # the next hit may take over while this one still lands
+        clip["events"]["next"] = 7
+
+    def lazy(clip):                                   # the arm that has hit stays out
+        next(k for k in clip["keys"] if k["frame"] == 11)["pose"]["hand_r"] = [66, 6, 2]
+
+    def dragged(clip):                                # the back foot only comes along after the hand-over
+        for k in clip["keys"]:
+            if "foot_r" in k["pose"] and k["frame"] == 11:
+                k["pose"]["foot_r"] = [-18, 23, 0]
+        clip["keys"] += [{"frame": f, "pose": {"foot_r": p}} for f, p in ((16, [-18, 23, 0]), (18, [-10, 23, 4]), (20, [-2, 23, 0]))]
+    jab, cross = whole[:2]
+    sudden = *cross[:2], {"hit_start": 2, "hit_end": 5}, None
+    for what, own, between in ((play(copy(fists[:3], {2: lazy})), set(), {"STILL OUT"}), (play(copy(fists[:2], {1: early})), {"NEXT BEFORE THE HIT"}, {"STILL OUT"}),
+                               (play(copy(fists[:2], {1: dragged})), set(), {"BETWEEN TWO HITS"}), (judge([jab, jab]), set(), {"JUMPS INTO THE NEXT"}), (judge([jab, sudden]), set(), {"LANDS TOO SOON"})):
+        assert found(*what) == (own, between), (own, between, what[:2])
+
+    # a long clip that was cut into one piece per hit: every piece but the last stops halfway
+    clip, _, W, P, _ = solved(home / "flurry_fists.json", {})
+    (*tree, M, rest), hit = in_memory(W, P), clip["events"]
+    pieces = [(f"piece {i}", (*tree, M[a:z + 1], rest), {"hit_start": hit[f"hit{i}_start"] - a, "hit_end": hit[f"hit{i}_end"] - a} | ({"next": z - a} if i < 4 else {}), None)
+              for i, (a, z) in enumerate(((0, 9), (9, 16), (16, 25), (25, 54)), 1)]
+    own, _ = judge(pieces)
+    assert [names(b) for b in own] == [["ENDS HALFWAY"]] * 3 + [[]], own
+
+    # what cannot work is refused
+    for change, said in (({1: lambda clip: clip.update(after=fists[1].name)}, "in a circle"), ({2: lambda clip: clip.update(after="nowhere.json")}, "there is no clip at"),
+                         ({1: lambda clip: clip["events"].pop("next")}, "does not say where"), ({2: lambda clip: clip.update(loop=True)}, "a loop never ends"),
+                         ({2: lambda clip: clip.update(hands_space="world")}, "need the same hands_space"), ({2: lambda clip: clip.update(fps=60)}, "need the same fps")):
+        try:
+            play(copy(fists[:2], change))
+        except SystemExit as e:
+            assert said in str(e), (said, e)
+            continue
+        raise AssertionError(f"{said}: this must be refused")
+
+    # the same from the command line, which also draws it, and from the files that it wrote
+    def command(*args):
+        return subprocess.run([sys.executable, __file__, *map(str, args), "-o", tmp / "out"], capture_output=True, text=True)
+    made = command("build", *copy(fists[:2]))
+    checked = command("check", *(tmp / "out" / f"{f.stem}.glb" for f in fists[:2]), "--hits", "5-8,5-8", "--next", "12")
+    for ran in (made, checked):
+        facts = ran.stdout.split("=== the combo: fists_1_jab -> fists_2_cross")[-1]
+        assert not ran.returncode and ran.stdout.count("PROBLEMS  none") == 3 and "it lands at f6, f18: every 400 ms" in facts, ran
+        assert all((tmp / "out" / f"fists_{when}_clicks{end}").stat().st_size > 1000 for when in ("quick", "late") for end in (".gif", "_sheet.png"))
+    assert "needs one --hits for each" in command("check", *(tmp / "out" / f"{f.stem}.glb" for f in fists[:2]), "--hits", "5-8,5-8").stderr
+
+
 def selftest():
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
@@ -2569,17 +2998,20 @@ def selftest():
         kick_tests(run, tmp)
         flow_tests(run, tmp)
         stance_tests(tmp)
+        combo_tests(tmp)
     print("selftest ok")
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=("build", "check", "selftest"))
-    ap.add_argument("file", nargs="?")
+    ap.add_argument("file", nargs="*", help="one clip, or all hits of a combo in their order")
     ap.add_argument("-o", default=".", help="output folder")
     ap.add_argument("--stepped", action="store_true", help="build only: blocking pass, hold each pose with no in-betweens")
     ap.add_argument("--loop", action="store_true", help="check only: the clip is meant to cycle")
-    ap.add_argument("--hits", type=hits_from, help="check only: the frames on which it hits, e.g. 9,24,41, or 8-11,23-26 for the frames in which the game looks for a hit")
+    ap.add_argument("--hits", type=lambda text: [hits_from(text), *map(hits_from, text.split(","))], help="check only: the frames on which it hits, e.g. 9,24,41, or 8-11,23-26 for the frames in "
+                    "which the game looks for a hit. With several files, which are then checked as one combo: one for each file")
+    ap.add_argument("--next", type=lambda text: [int(f) for f in text.split(",")], help="check only, for several files: the frame of each but the last on which the next one takes over")
     ap.add_argument("--weapon", type=weapon_from, help="check only: hand:length_cm, e.g. r:90, and r:110:both if the other hand holds it too")
     ap.add_argument("--fps", type=int, help="check only: rate to sample at (default: 30, or the rate of a .bvh)")
     a = ap.parse_args()
@@ -2588,12 +3020,30 @@ if __name__ == "__main__":
     elif not a.file:
         ap.error("give a file")
     elif a.cmd == "build":
-        report(*build(a.file, a.o, a.stepped))
+        known, before = {}, set()
+        for f in a.file:
+            print(*[f"\n=== {f}"] * (len(a.file) > 1))
+            report(*build(f, a.o, a.stepped, known))
+        for f in a.file:                              # and every combo from its first hit to its last
+            before |= {known[p][0].get("follows") for p in known}
+            if not a.stepped and "follows" in known[Path(f).resolve()][0] and Path(f).resolve() not in before:
+                told(*chain(*follow(f, known), a.o))
     else:
-        R, bad, data = measure(a.file, a.loop, a.fps, a.hits, a.weapon)
-        Path(a.o).mkdir(parents=True, exist_ok=True)
-        out = str(Path(a.o) / Path(a.file).stem)
-        hits = {a: name for name, a, _ in windows(a.hits)}
-        rest = [f for f in (round(i * data[4] / 9) for i in range(10)) if all(abs(f - h) > 1 for h in hits)]
-        pictures(data, out, sorted({*rest, *hits}), hits, a.hits or {})
-        report(R, bad, [], out)
+        fps, clips = a.fps or 30, []
+        if len(a.file) > 1 and (len(a.hits or []) != len(a.file) + 1 or len(a.next or []) != len(a.file) - 1):
+            ap.error("a combo of several clips needs one --hits for each of them, and one --next for each but the last: --hits 8,8-10,9 --next 13,13")
+        for i, f in enumerate(a.file):
+            events = a.hits[i + 1 if len(a.file) > 1 else 0] if a.hits else None
+            if len(a.file) > 1:
+                print(f"\n=== {f}")
+                clips.append((Path(f).stem, read_bvh(f, fps)[:4] if f.lower().endswith(".bvh") else read_glb(f, fps), events | ({"next": a.next[i]} if i < len(a.next) else {}), a.weapon))
+                events = clips[-1][2]
+            R, bad, data = measure(f, a.loop, a.fps or (fps if clips else None), events, a.weapon, clips[0][1] if clips else None)
+            Path(a.o).mkdir(parents=True, exist_ok=True)
+            out = str(Path(a.o) / Path(f).stem)
+            hits = {a: name for name, a, _ in windows(events)}
+            rest = [f for f in (round(i * data[4] / 9) for i in range(10)) if all(abs(f - h) > 1 for h in hits)]
+            pictures(data, out, sorted({*rest, *hits}), hits, events or {})
+            report(R, bad, [], out)
+        if clips:
+            told(*chain(clips, fps, a.o))

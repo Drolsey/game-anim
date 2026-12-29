@@ -14,7 +14,7 @@ Shared files are in `${CLAUDE_PLUGIN_ROOT}` (two folders above this file).
 
 | They have or want | Start at |
 |---|---|
-| A strike, a kick, a combo, a dodge: anything where the poses and the frames matter | 1. Key poses |
+| A strike, a kick, a dodge, every hit of a combo: anything where the poses and the frames matter | 1. Key poses |
 | A walk, an idle, an everyday action, a loop, or just ideas | 2. Prompt only |
 | `.bvh` files from Kimodo | 3. Finish the takes |
 
@@ -35,6 +35,7 @@ It writes the two files Kimodo reads, and prints the command to run and the comm
 - The fewer poses, the more Kimodo decides. Start with stance, load, contact, follow-through and stance. Seventeen is the most, and 8.5 seconds.
 - Kimodo works at 30 fps. A clip at another rate works too, as long as no two poses fall on the same one of its frames.
 - It makes no loops, so a loop is refused. Use a prompt and cut one cycle out.
+- **A combo** goes hit by hit, each clip by itself. The pose on `next` goes along by itself, so the hit after it still starts where this one is. Check the finished hits together with `scripts/motion.py check` afterwards, as in the `audit` skill.
 
 ## 2. Prompt only
 

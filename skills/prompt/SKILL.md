@@ -16,7 +16,7 @@ Shared files are in `${CLAUDE_PLUGIN_ROOT}` (two folders above this file). Read 
 2. **Find the target tool.** If they did not name one and nothing in the conversation tells you, do not stop to ask. Give two versions: one for text-to-motion, one for an AI agent in their engine (Unreal if unknown). Say which is which.
 3. **Find what is missing or fighting.** Usual faults: several actions in one prompt, feel words with no physical cause, no start or end pose, no statement of who moves first, instructions the tool cannot follow (frame numbers for a text-to-motion model), "no X" wording, and missing camera or loop rules for sprites.
 4. **Rewrite for that tool**, within its limits. Better is rarely longer: a text-to-motion prompt over its word limit is worse than the original.
-5. **Split when needed.** Several actions become several prompts, each able to stand alone, with the end pose of one matching the start of the next.
+5. **Split when needed.** Several actions become several prompts, each able to stand alone, with the end pose of one matching the start of the next. The hits of a combo that the player clicks through are different: each prompt starts in the same stance and ends back in it, because the player may stop after any hit.
 6. **Move what the tool cannot do into edit notes:** frame budget, hit window, loop closing, cancel point. Numbers come from `references/playbook.md`.
 
 ## Answer in this shape
