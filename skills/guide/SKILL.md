@@ -27,7 +27,7 @@ Choose the questions that matter for this motion. These are a menu, not a script
 
 **Round 1: the point of it.** What must the player feel or understand? Who is moving, and what is their build, weapon and attitude? Is there a game, film or real movement it should borrow from, and *what about it*?
 
-**Round 2: its job in the game.** Who triggers it, player or enemy? What may interrupt it, and how soon should the player have control again? From what camera is it seen? Does the character travel, and how far? For an enemy: how much warning is fair?
+**Round 2: its job in the game.** Who triggers it, player or enemy? What may interrupt it, and how soon should the player have control again? From what camera is it seen? Does the character travel, and how far? For an enemy: how much warning is fair? For a combo: does each click play one hit, or does one press play all of them?
 
 **Round 3: the body.** Where does the power come from (a step, a hip twist, a jump, the arms)? What happens at the key moment: cut through, stop dead, stagger? How does it end: back to guard, off balance, flowing into the next move? Here, offer two or three contrasting *versions* of the move in a sentence each, since picking between pictures is easier than describing one.
 

@@ -9,6 +9,7 @@ Work through the user's words in this order.
 1. **Name the feeling and its cause.** Finish this sentence: "The player should feel ___, because the body ___." *Heavy slash* becomes "The player should feel committed, because the body has to drag the sword round and then catch itself." If the second half is vague, the animation will be too.
 2. **Sort the words.**
    - Verbs are the action. More than one main verb usually means more than one clip.
+   - *Combo*, or "three hits": who decides if the next one comes? The player, with a click: one clip per hit, each a finished move ([strikes.md](strikes.md#combos)). Nobody, because it always plays to its end (an enemy, a finisher, a cutscene): one clip.
    - Adjectives and adverbs are feel. Look them up in the dictionary below.
    - Nouns set mass, reach and proportions (greatsword, old knight, goblin).
    - Comparisons ("like Dark Souls", "like a boxer") borrow *one quality*, rarely everything. Decide which: the commitment, the timing, the stance, the silhouette.
@@ -47,7 +48,7 @@ Keep it to about one screen. Leave out lines that do not apply.
 **Feel:** The player should feel ___, because the body ___.
 **Job:** <player light attack / enemy telegraph / locomotion loop / ...>, seen from <camera>
 **Character:** <build, weapon or prop, its weight, attitude>
-**Clips:** <atomic clips, e.g. start / loop / end, or one clip>
+**Clips:** <atomic clips, e.g. start / loop / end, or one per hit of a combo, or one clip>
 
 **Timing** (<fps> fps, <total> frames, <ms>)
 | Phase | Frames | ms | What happens |
@@ -58,7 +59,7 @@ Keep it to about one screen. Leave out lines that do not apply.
 |---|---|---|---|---|---|
 
 **Order of force:** <e.g. back foot, hips, chest, arm, blade>
-**Connects to:** starts from <pose>, ends in <pose>, cancelable from frame <n> into <moves>
+**Connects to:** starts from <pose>, ends in <pose>, cancelable from frame <n> into <moves>, next hit from frame <n>
 **Engine:** root motion <yes/no, distance>, loop <yes/no>, events <name at frame>
 **Assumed:** <each guess, so it can be corrected>
 **Reference:** <what to film or watch, and what to look for in it>

@@ -39,6 +39,8 @@ I assumed: ___
 
 One clip has one action. If the user asked for two actions, plan two clips and build the first.
 
+**A combo is one clip per hit.** The player may stop after any hit, so every hit needs its own way back to the guard. Plan all clips and build all of them, see COMBO. Make one clip with several hits only for an enemy, a finisher or a cutscene.
+
 Frame budget:
 
 | Move | Wind-up | Strike | Recovery |
@@ -64,11 +66,12 @@ What feel words mean:
 **Step 2. Copy the closest example** from the `examples` folder to a new file, then change its numbers. Do not write the file from nothing.
 - `jab.json`, `cross_punch.json`, `lead_hook.json`, `rear_hook.json`, `uppercut.json`, `body_shot.json`, `overhand.json`: punches. Use `cross_punch.json` for anything else with empty hands
 - `front_kick.json`, `low_kick.json`, `roundhouse.json`, `side_kick.json`, `spin_kick.json`: kicks with the right leg
-- `combo.json`: three punches in a row, each one winding up the next. `kick_combo.json`: the same three, then a low kick
+- `fists_1_jab.json`, `fists_2_cross.json`, `fists_3_hook.json`, `fists_4_low_kick.json`: a combo for the player, one clip per hit
 - `shove.json`: push with both hands
 - `slash.json`, `backhand.json`, `thrust.json`: one-handed sword, cut from the right, cut from the left, stab
 - `greatsword_heavy.json`: heavy attack with a two-handed weapon
-- `katana_combo.json`: four cuts with a sword in two hands: down to the left, rising to the right, level to the left, straight down
+- `katana_1_down_left.json`, `katana_2_rising_right.json`, `katana_3_level_left.json`, `katana_4_straight_down.json`: a combo for the player with a sword in two hands, one clip per cut
+- `flurry_fists.json`, `flurry_katana.json`: the same hits in one clip, for an enemy or a cutscene
 - `ogre_slam.json`: enemy attack with a long warning
 - `walk.json`, `idle.json`: loops
 - `stance.json`: fight stance, a loop made of one pose. Change the pose and keep `"life": "ready"`, which adds the bounce and the breathing. To make a strike start and end in it, put both files in one folder and add `"stance": "stance.json"` to the strike, next to `"name"`
@@ -108,7 +111,7 @@ Positions are `[forward, right, up]` in cm. Left side is negative right.
 - `weapon.length` is the distance from the fist to the tip in cm. Use the real one, because the edge and the tip are measured with it. For a club or a staff add `"edge": false`.
 - `weapon.offhand` locks the second hand to the handle. Keep it for a two-handed weapon. **Remove it for a one-handed weapon**, then pose the free hand yourself.
 - `ease` is `smooth`, `accelerate` (into a hit), `settle` (after a hit), `linear` or `hold`. It sets how the body moves from this key to the next. `settle` starts at full speed, so use it only on the hit key.
-- `events` holds `hit_start`, `hit_end` and `cancel`. For several hits: `hit1_start`, `hit1_end`, `hit2_start`, `hit2_end`. The hit window is 2 frames or longer. `cancel` comes after `hit_end`.
+- `events` holds `hit_start`, `hit_end` and `cancel`. For several hits in one clip: `hit1_start`, `hit1_end`, `hit2_start`, `hit2_end`. The hit window is 2 frames or longer. `cancel` comes after `hit_end`. A hit of a combo has `next` as well, see COMBO.
 - For a loop, the last key is the first key plus the distance travelled.
 
 **Step 3. Build it.** Run in a terminal, from this folder:
@@ -139,9 +142,11 @@ It needs Python with numpy and Pillow. If you have no terminal tool, give the us
 | HIT WINDOW MISSES THE SWING | Move `hit_start` and `hit_end` so the fastest hand frame is between them |
 | HIT WINDOW TOO SHORT | Make `hit_end` at least 2 frames after `hit_start` |
 | CANCEL BEFORE THE HIT | Move `cancel` to a frame after `hit_end` |
+| ENDS HALFWAY | Add a last key 15 frames after the hit or later, with all the numbers of the guard plus the distance travelled. In a combo, remove the last key: it is worked out |
+| NEXT BEFORE THE HIT | Set `next` to the frame of the hit plus 6 |
 | TOO CLOSE | Move that hand 15 cm or more from its shoulder. The shoulders are at `[0, 18, 0]` right and `[0, -18, 0]` left |
 | BLADE OUT OF REACH | Move that hand further forward and lower, or turn `blade_r` less at that frame |
-| FLAT BLADE | Copy `hand_r` and `blade_r` from a cut in the same direction in `slash.json`, `backhand.json` or `katana_combo.json`: at the key before the hit and at the hit. For a club add `"edge": false` to `weapon` |
+| FLAT BLADE | Copy `hand_r` and `blade_r` from a cut in the same direction in `slash.json`, `backhand.json` or one of the four `katana_` files: at the key before the hit and at the hit. For a club add `"edge": false` to `weapon` |
 | THROUGH THE BODY | An arm: move that hand 5 cm further forward at those frames. With two hands on the handle, move `hand_r`. One arm in the other after a cut to the left: add `"elbow_l": [0.3, -0.7, -0.7]` at the finish of that cut and `"elbow_l": null` after the next hit. The weapon: turn `blade_r` away from the body at that frame |
 | TIP JUMPS | Look at the key at that frame. Give `blade_r` a direction halfway between the keys around it, or remove it there |
 | HAND OFF THE HANDLE | Move `hand_r` closer to the body, so that the other hand can reach the handle |
@@ -161,6 +166,36 @@ It needs Python with numpy and Pillow. If you have no terminal tool, give the us
 | ROOT DRAGS THE FEET | Add a `root` key on the frame it names. If it says *last place*, copy the numbers of the last `root` key, otherwise those of the first |
 
 Then ask the user to open the `.gif` in `out` and say if it looks right.
+
+**COMBO.** Copy the four `fists_` or the four `katana_` files into one folder and change them there. Remove a hit from the end if the user wants fewer. Three words tie the hits together:
+- `"next": 12` in `events`: the first frame on which the next click may start the next hit. It is the frame of the hit plus 5 to 7. At this frame the hand that hit is nearly home, and both feet and `root` are on their last places.
+- `"after": "fists_1_jab.json"` next to `"name"`: the file of the hit before. Every hit has it except the first.
+- `"stance"`, if you use one: only in the first hit.
+
+The first pose of a file with `after` is worked out, so frame 0 may be missing. Its `root` starts at `[0, 0]` again.
+
+**Other hits:** copy single strikes instead. Change nothing in them, only add these words. Take one from group 1, then one from group 2, then one from group 1 again. The number is its `next`, and the last hit has none:
+
+- Group 1: `jab.json` 13, `lead_hook.json` 17
+- Group 2: `cross_punch.json` 13, `uppercut.json` 14, `body_shot.json` 14, `overhand.json` 15, `rear_hook.json` 16, `shove.json` 19, `front_kick.json` 21, `low_kick.json` 22, `roundhouse.json` 24, `side_kick.json` 26, `spin_kick.json` 29
+- With a one-handed sword, group 1 is `backhand.json` 15, and group 2 is `slash.json` 13 and `thrust.json` 12
+
+Build all files in one command:
+
+```
+python motion.py build fists_1_jab.json fists_2_cross.json fists_3_hook.json fists_4_low_kick.json -o out
+```
+
+Fix the problems of each file first. Then fix the ones under `=== the combo`:
+
+| Message | Fix |
+|---|---|
+| JUMPS INTO THE NEXT | Add `after` to that file |
+| STILL OUT | Make `next` of the hit before 2 frames later |
+| LANDS TOO SOON | Add 2 to every frame of that file from 3 on, to `length` and to the events |
+| BETWEEN TWO HITS | Read which part it names. In the hit before, move that part closer to its guard numbers at the frame of `next` |
+
+Two previews show the whole combo: `quick_clicks` and `late_clicks`. Ask the user to look at both.
 
 **Step 5. Put it on the character.** You need the path of the character's skeletal mesh, such as `/Game/Characters/Hero/SKM_Hero`. Ask for it if you do not know it. Then use the `execute_python` tool. Change the four paths:
 
@@ -201,7 +236,7 @@ unreal.EditorAssetLibrary.save_loaded_asset(seq)
 [[lib.get_anim_notify_event_trigger_time(e), lib.get_anim_notify_event_duration(e)] for e in lib.get_animation_notify_events(seq)]
 ```
 
-`7 / 30` is `hit_start` / 30. `3 / 30` is (`hit_end` - `hit_start`) / 30. The last line is what you get back: one pair of these two numbers. Run it only once, because a second run adds a second window.
+`7 / 30` is `hit_start` / 30. `3 / 30` is (`hit_end` - `hit_start`) / 30. For a combo, do this for every hit, and tell the user the time of each `next` (`next` / 30): from then on a click may start the next hit. The last line is what you get back: one pair of these two numbers. Run it only once, because a second run adds a second window.
 
 **Step 7. Report.** List: the files made, the frames of each phase, the event times, what you assumed, and what you did not check.
 

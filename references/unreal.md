@@ -132,12 +132,19 @@ assets.save_directory(folder)
 ## Choices that decide how it feels in the game
 
 **Attacks and one-shot actions: a Montage**
-- Sections for combo steps (docs). One section per swing, linked at run time when the player presses again.
-- When the player stops after one hit, stop the montage as well. If the stance only blends over it, the rest of the combo plays on underneath, and its root motion keeps walking the character forward (seen in 5.9).
 - A **Notify State** for the hit window, the combo window and the cancel window. A single notify is only a moment, and a slow frame can step over it.
 - Set Montage Tick Type to **Branching Point** for notifies that change gameplay. It is frame-accurate; the default Queued is cheaper and slightly late (docs).
 - Short blend in for player attacks (0.05-0.1 s). A long one hides the wind-up. Blend out 0.15-0.25 s. Clips of this set fit both: their root waits meanwhile, so the feet do not slide.
 - Start the hit trace from the weapon's last position to its current one, not just where it is now.
+
+**A combo: one Montage per hit**
+- Do not make one montage with a section per hit and jump between them. A section that is cut off there ends in the middle of the next wind-up, and it starts with the old arm still out ([why](strikes.md#combos)). It also has to be stopped by hand when the player stops, or the rest plays on under the stance and its root motion keeps walking the character forward (seen in 5.9).
+- A click after the frame `next` of the hit that is playing: play the next montage from its start, with a blend in of 0.12 s. In the same slot group it stops the old one by itself (docs), which fades out meanwhile.
+- A click before `next`: ignore it, or keep it and play the next hit on that frame. Never start a hit earlier, because the hit before has not landed or its arm is still out.
+- No click: do nothing. The montage runs out and ends on guard, or in the stance. Start with hit 1 again when nothing has been clicked for about a second after that.
+- From the same frame on, a dodge or a block may take over too.
+- Keep hit times, `next` times and montages in one table or data asset, one row per hit. The builder prints the numbers under `=== the combo`.
+- Two hands on one weapon: a fade moves each arm by itself, so for 2 or 3 frames the second hand is a few cm off the handle. A Two Bone IK node from that hand to the weapon closes the gap.
 
 **Root motion**
 - Turn on Enable Root Motion per sequence. The character only moves if the *root bone* moves (docs).

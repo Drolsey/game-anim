@@ -87,7 +87,7 @@ Idle loops run 60-150 frames. Breathing lifts the chest and the shoulders 1-2 cm
 
 ## By type of motion
 
-**Player attack.** Show change by frame 1-2. Ready, load, fire (hips and chest on their way, hand still back), hit, follow-through, settle, ready. [strikes.md](strikes.md) has the poses for eleven strikes, [weapons.md](weapons.md) for a cut in every direction, [kicks.md](kicks.md) for five kicks. Contact pose is the strongest silhouette. A straight overhead slash hides behind the character's own back in third person, so tilt the arc. For combos, end each swing where the next begins ([how](strikes.md#combos)). When the weapon crosses a wide arc in one or two frames, the eye loses it: add a smear frame or a weapon trail, with sound, effects and camera shake as events on the contact.
+**Player attack.** Show change by frame 1-2. Ready, load, fire (hips and chest on their way, hand still back), hit, follow-through, settle, ready. [strikes.md](strikes.md) has the poses for eleven strikes, [weapons.md](weapons.md) for a cut in every direction, [kicks.md](kicks.md) for five kicks. Contact pose is the strongest silhouette. A straight overhead slash hides behind the character's own back in third person, so tilt the arc. A combo that the player clicks through is one clip per hit, each with its own way back to the guard, and the next hit starts from a marked point on that way ([how](strikes.md#combos)). When the weapon crosses a wide arc in one or two frames, the eye loses it: add a smear frame or a weapon trail, with sound, effects and camera shake as events on the contact.
 
 **Enemy attack.** The warning pose has to be unlike every other pose that enemy has. Add sound and a held beat. Let it track the player during the wind-up, then stop tracking before the strike, so a dodge works. Recovery is the player's reward.
 
@@ -121,6 +121,8 @@ Idle loops run 60-150 frames. Breathing lifts the chest and the shoulders 1-2 cm
 - Game Anim, [The five fundamentals of video game animation](https://www.gameanim.com/2020/04/04/the-five-fundamentals-of-video-game-animation/)
 - Jerry Zhang, [Anatomy of an enemy attack in Dark Souls 3](https://www.gamedeveloper.com/game-platforms/anatomy-of-an-enemy-attack-in-dark-souls-3)
 - Ben Ruiz, [The Amalur problem](https://aztez.com/blog/2012/05/24/the-amalur-problem/) (follow-through and cancels)
+- [Combat cancelled](https://www.gamedeveloper.com/game-platforms/combat-canceled-i-god-of-war-i-action-game-design) (God of War: one animation per attack, and when the next may take over)
+- MoCap Online, [Sword and melee animation guide](https://mocaponline.com/blogs/mocap-news/sword-melee-animation-guide) (every attack goes back to the ready pose, the combo window lies in its recovery)
 - JC Delannoy, [Common mistakes in game animation](https://www.gamedeveloper.com/programming/common-mistakes-in-game-animation)
 - [On reaction times](https://ki.infil.net/reaction.html) and [The limits of human reaction time](https://www.engadget.com/2013-09-11-the-art-of-wushu-the-limits-of-human-reaction-time.html)
 - MoCap Online on [run](https://mocaponline.com/blogs/mocap-news/run-cycle-animation) and [walk](https://mocaponline.com/blogs/mocap-news/walk-cycle-animation) cycles (a vendor's figures)

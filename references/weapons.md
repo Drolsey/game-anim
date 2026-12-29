@@ -41,17 +41,23 @@ All of them reach 60-75 m/s at the tip of an 85 cm blade and land within 10 degr
 
 ## Cuts with two hands
 
-The same for [katana_combo.json](examples/katana_combo.json), which is four of these cuts in a row. Write a row into the frames that it names, with its leans. The turn of the chest stays again. The tip of the 78 cm blade reaches 55-65 m/s, and the edge is again at most 10 degrees off.
+Each of the four cuts of the [combo](#combos) is a clip of its own, and every row fits into one of them:
 
-| Cut | Frames | Lean of the chest | Load | 1 before | **Hit** | Finish |
+1. Copy the clip and write the row into the frames that it names, with its leans. The turn of the chest stays again.
+2. A cut that is not the clip's own finishes somewhere else. So write its finish once more at the frame of `next`, the hand 2 or 3 cm further on, and take `hand_r` and `blade_r` out of the key after it. The arms then find their own way home.
+3. Look at where the hand is on the `next` of the clip before. Is that more than 50 cm from the new load, as after a cut that ended high when the load is low? Then move the load and everything after it 2 frames later, the events and the `length` too. Otherwise the arms jump into the load.
+
+The tip of the 78 cm blade reaches 55-65 m/s, and the edge is at most 12 degrees off.
+
+| Cut | Clip and frames | Lean of the chest | Load | 1 before | **Hit** | Finish |
 |---|---|---|---|---|---|---|
-| Down to the left, cut 1 of the combo | 7, 9, 10, 12 | 1, 9, 27, 25 | `[6, 26, 19]` `[-0.9, 0.3, 0.35]` | `[24, 31, 13]` `[0, 0.35, 0.95]` | `[53, 5, -10]` `[0.85, 0.2, 0.45]` | `[25, -25, -26]` `[0.15, -0.95, -0.15]` |
-| Level to the left, cut 3 of the combo | 26, 28, 29, 31 | 10, 12, 16, 14 | `[-3, 54, 8]` `[-0.8, 0.35, 0.5]` | `[27, 43, -7]` `[0.05, 1, 0.2]` | `[48, -8, -28]` `[0.9, 0.35, -0.25]` | `[21, -47, 5]` `[0.45, -0.75, 0.45]` |
-| Rising to the left | 26, 28, 29, 31 | 22, 18, 6, 2 | `[-28, 35, -29]` `[-0.75, 0.65, -0.1]` | `[20, 37, -39]` `[0.25, 0.95, -0.05]` | `[48, -10, -21]` `[1, -0.05, 0]` | `[27, -29, 16]` `[0.05, -0.05, 1]` |
-| Straight down, cut 4 of the combo | 43, 45, 46, 50 | −9, 13, 34, 35 | `[12, 9, 34]` `[-0.8, 0.1, 0.6]` | `[39, 14, 21]` `[0.2, 0.15, 0.95]` | `[50, -1, -26]` `[1, 0, 0.2]` | `[45, -2, -33]` `[0.95, -0.25, -0.2]` |
-| Level to the right | 16, 18, 19, 21 | 10, 14, 20, 18 | `[23, -47, 15]` `[-0.8, -0.4, 0.4]` | `[30, -22, 12]` `[-0.75, -0.35, 0.55]` | `[50, -4, -8]` `[0.55, -0.6, 0.6]` | `[21, 55, 22]` `[-0.15, 0.7, 0.7]` |
-| Down to the right | 16, 18, 19, 21 | 0, 4, 26, 28 | `[20, -33, 40]` `[-0.8, -0.35, 0.55]` | `[26, -23, 36]` `[-0.3, -0.55, 0.8]` | `[50, -7, 2]` `[0.55, -0.25, 0.8]` | `[11, 41, -29]` `[0.4, 0.9, -0.2]` |
-| Rising to the right, cut 2 of the combo | 16, 18, 19, 21 | 24, 15, −1, 4 | `[15, -46, -26]` `[-0.6, -0.65, -0.5]` | `[28, -36, -16]` `[-0.7, -0.7, -0.05]` | `[55, 7, -5]` `[0.6, -0.8, -0.05]` | `[22, 27, 46]` `[0.05, 0.1, 1]` |
+| Down to the left | [katana_1_down_left.json](examples/katana_1_down_left.json): 6, 8, 9, 11 | 1, 9, 27, 25 | `[6, 26, 19]` `[-0.9, 0.3, 0.35]` | `[24, 31, 13]` `[0, 0.35, 0.95]` | `[53, 5, -10]` `[0.85, 0.2, 0.45]` | `[25, -25, -26]` `[0.15, -0.95, -0.15]` |
+| Level to the left | [katana_3_level_left.json](examples/katana_3_level_left.json): 4, 6, 7, 9 | 10, 12, 16, 14 | `[-3, 54, 8]` `[-0.8, 0.35, 0.5]` | `[27, 43, -7]` `[0.05, 1, 0.2]` | `[48, -8, -28]` `[0.9, 0.35, -0.25]` | `[21, -47, 5]` `[0.45, -0.75, 0.45]` |
+| Rising to the left | the same: 4, 6, 7, 9 | 22, 18, 6, 2 | `[-28, 35, -29]` `[-0.75, 0.65, -0.1]` | `[20, 37, -39]` `[0.25, 0.95, -0.05]` | `[48, -10, -21]` `[1, -0.05, 0]` | `[27, -29, 16]` `[0.05, -0.05, 1]` |
+| Straight down | [katana_4_straight_down.json](examples/katana_4_straight_down.json): 8, 10, 11, 15 | −9, 13, 34, 35 | `[12, 9, 34]` `[-0.8, 0.1, 0.6]` | `[39, 14, 21]` `[0.2, 0.15, 0.95]` | `[50, -1, -26]` `[1, 0, 0.2]` | `[45, -2, -33]` `[0.95, -0.25, -0.2]` |
+| Rising to the right | [katana_2_rising_right.json](examples/katana_2_rising_right.json): 4, 6, 7, 9 | 24, 15, −1, 4 | `[15, -46, -26]` `[-0.6, -0.65, -0.5]` | `[28, -36, -16]` `[-0.7, -0.7, -0.05]` | `[55, 7, -5]` `[0.6, -0.8, -0.05]` | `[22, 27, 46]` `[0.05, 0.1, 1]` |
+| Level to the right | the same: 4, 6, 7, 9 | 10, 14, 20, 18 | `[23, -47, 15]` `[-0.8, -0.4, 0.4]` | `[30, -22, 12]` `[-0.75, -0.35, 0.55]` | `[50, -4, -8]` `[0.55, -0.6, 0.6]` | `[21, 55, 22]` `[-0.15, 0.7, 0.7]` |
+| Down to the right | the same: 4, 6, 7, 9 | 0, 4, 26, 28 | `[20, -33, 40]` `[-0.8, -0.35, 0.55]` | `[26, -23, 36]` `[-0.3, -0.55, 0.8]` | `[50, -7, 2]` `[0.55, -0.25, 0.8]` | `[11, 41, -29]` `[0.4, 0.9, -0.2]` |
 
 Straight up is missing: with both hands on the handle no clean one was found. Take a rising cut.
 
@@ -83,8 +89,9 @@ Straight up is missing: with both hands on the handle no clean one was found. Ta
 
 ## Combos
 
-[katana_combo.json](examples/katana_combo.json) is four cuts with two hands in 2.5 seconds: down to the left, rising to the right, level to the left, and straight down with a big step.
+One cut per click is [one clip per cut](strikes.md#combos), each with its own way back to the ready pose: [katana_1_down_left.json](examples/katana_1_down_left.json), [katana_2_rising_right.json](examples/katana_2_rising_right.json), [katana_3_level_left.json](examples/katana_3_level_left.json) and [katana_4_straight_down.json](examples/katana_4_straight_down.json), the last one with a big step.
 
+- **With one hand,** [slash.json](examples/slash.json), [backhand.json](examples/backhand.json) and [thrust.json](examples/thrust.json) can follow each other as they are, with a backhand cut between two of the others. Their `next` is 13, 15 and 12.
 - **A cut ends where the next one starts.** So choose the next direction from where the blade is:
 
   | The cut went | The blade is now | Next |
@@ -95,10 +102,13 @@ Straight up is missing: with both hands on the handle no clean one was found. Ta
   | Rising to the right | High on the right | Down or level to the left, straight down |
   | Straight down | Low in the middle | Rising to either side, straight up, a thrust |
 
-- **Follow, turn the blade over, load.** From one hit to the next load takes 6-7 frames, then the usual 3 to the hit. In between, the blade goes round behind the hand. Never let it point straight at the body on the way.
+- **On `next` the blade is only on its way to the next load.** It has followed through and starts to turn over, 6 frames after the hit. Fully wound up it would look odd when no click comes, and it would have to whip round after a late one.
+- **The way home is a move too.** The blade comes back through the front, along the side it is on, and the hands arrive before the hips are up. Never let it point straight at the body on the way.
+- **The hit comes on frame 7,** and the load on frame 4. The first cut starts from the ready pose and takes 2 frames more, the big last one 4.
 - **Four cuts, four directions, different heights.** Two of the same kind in a row look like a loop.
-- **The last one is the biggest:** here 17 frames instead of 10, up on the front leg, over the top, and the longest step.
-- The rest is as in [any combo](strikes.md#combos): each hit has its own window, the feet keep going.
+- **After a late click the second hand leaves the handle for 2 or 3 frames,** up to 7 cm in these clips, because a game fades each arm by itself. Hardly anybody sees it at that speed. Hand IK in the game closes the gap.
+
+[flurry_katana.json](examples/flurry_katana.json) has the same four directions in one clip of 2.5 seconds, for an enemy or a cutscene. There the third cut takes a step past the other foot, which a combo for the player cannot do, because every hit has to end with the same foot in front. From one hit to the next load takes 6-7 frames, then the usual 3 to the hit. More about such clips is in [strikes.md](strikes.md#one-clip-with-several-hits).
 
 ## The weapon in the file
 
@@ -113,11 +123,13 @@ Straight up is missing: with both hands on the handle no clean one was found. Ta
 A file from Cascadeur, Blender, a generator or a motion capture pack does not say what it holds or when it hits. Tell the checker:
 
 ```
-python motion.py check combo.glb -o out --weapon r:78:both --hits 9-12,18-21,28-31,45-48
+python motion.py check flurry.glb -o out --weapon r:78:both --hits 9-12,18-21,28-31,45-48
+python motion.py check cut_1.glb cut_2.glb cut_3.glb -o out --weapon r:78:both --hits 8-11,6-9,6-9 --next 15,13
 ```
 
 - `--weapon` is the hand and the length in cm, with `:both` when the other hand is on the handle too.
 - `--hits` are the frames of the hits, or the first and last frame of each window. Don't know them? Run it once without, and it lists the moments that look like one.
+- **Several files are a combo,** one clip per hit in the right order. Then `--hits` has one entry for each file, and `--next` the frame of each but the last from which the game lets the next click take over. The combo is then played with quick and with late clicks, as when you [build one](strikes.md#combos).
 - If the file has a bone `weapon_l` or `weapon_r`, that is where the weapon is. If not, the checker lays it across the palm as in a normal grip.
 - Did a frame-by-frame tool make it? Then TIP JUMPS is the one to look for: a single frame with the blade out of line hardly shows at the hand, and is a jolt of 20 cm at the tip.
 

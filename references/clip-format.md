@@ -5,11 +5,12 @@ You pose the way an animator does: put the hips, feet, hands and head where they
 ```
 python <plugin>/scripts/motion.py build clip.json -o out            # final
 python <plugin>/scripts/motion.py build clip.json -o out --stepped  # blocking pass
+python <plugin>/scripts/motion.py build hit_1.json hit_2.json hit_3.json -o out   # a combo, one clip per hit
 ```
 
 It writes `<name>.glb` (skeleton with Unreal mannequin bone names, simple box body), `<name>.gif`, `<name>_sheet.png` (each key pose from the side, front 3/4 and game camera, then a close-up of each hand), and prints measurements and problems. The character is always 180 cm tall; retargeting handles other sizes.
 
-Working examples: eleven [strikes](strikes.md#eleven-strikes-to-start-from) with fists or a one-handed sword, five [kicks](kicks.md#five-kicks-to-start-from), a [combo](examples/combo.json) of three punches and the same [with a kick](examples/kick_combo.json), [katana_combo.json](examples/katana_combo.json) (four cuts with two hands), [greatsword_heavy.json](examples/greatsword_heavy.json) (two-handed player attack), [ogre_slam.json](examples/ogre_slam.json) (enemy attack with a long warning), and the loops [walk.json](examples/walk.json), [idle.json](examples/idle.json) and [stance.json](examples/stance.json) (a fight stance, made of one pose). Start from the closest one instead of an empty file. Read [strikes.md](strikes.md) before any attack, [kicks.md](kicks.md) before a kick, [weapons.md](weapons.md) before anything with a weapon, and [joints.md](joints.md) before posing arms.
+Working examples: eleven [strikes](strikes.md#eleven-strikes-to-start-from) with fists or a one-handed sword, five [kicks](kicks.md#five-kicks-to-start-from), two [combos](strikes.md#combos) with one clip per hit ([fists_1_jab.json](examples/fists_1_jab.json) to `fists_4_low_kick.json`, and [katana_1_down_left.json](examples/katana_1_down_left.json) to `katana_4_straight_down.json`, cuts with two hands), the same hits in one clip for an enemy or a cutscene ([flurry_fists.json](examples/flurry_fists.json), [flurry_katana.json](examples/flurry_katana.json)), [greatsword_heavy.json](examples/greatsword_heavy.json) (two-handed player attack), [ogre_slam.json](examples/ogre_slam.json) (enemy attack with a long warning), and the loops [walk.json](examples/walk.json), [idle.json](examples/idle.json) and [stance.json](examples/stance.json) (a fight stance, made of one pose). Start from the closest one instead of an empty file. Read [strikes.md](strikes.md) before any attack, [kicks.md](kicks.md) before a kick, [weapons.md](weapons.md) before anything with a weapon, and [joints.md](joints.md) before posing arms.
 
 ## File
 
@@ -25,7 +26,8 @@ Working examples: eleven [strikes](strikes.md#eleven-strikes-to-start-from) with
 - `hands` is optional and is about empty hands: one of the [hand poses](joints.md#fingers) for both, or one for each as above. Left out, hands are fists in an unarmed clip with a `hit_start`, and relaxed otherwise. A hand on a weapon grips it.
 - `life` is optional: `ready` is a fighter on guard with a light bounce every second and a deep breath every two, `calm` a person who breathes and shifts their weight, `none` your keys with plain in-betweens. Left out, it is `ready` with a weapon, a `hit_start` or fists, and `calm` otherwise.
 - `stance` is optional: the file of the fight stance the game plays in between, as seen from the folder of this clip, such as `"stance": "../stance/clip.json"`. The clip then starts in that pose and comes back to it, and stays as you keyed it around the hit. More in [strikes.md](strikes.md#from-the-stance-and-back).
-- `events` are any names. `hit_start` and `hit_end` are checked against the swing. In a clip with several hits, call them `hit1_start`, `hit1_end`, `hit2_start` and so on. For a knee strike, `hit_knee_start` and `hit_knee_end`.
+- `after` is optional and makes this clip the next hit of a combo: the file of the hit before, as seen from the folder of this clip. The clip then starts in the pose that the other one has on its event `next`, and comes home to the guard of the first hit. More in [strikes.md](strikes.md#combos).
+- `events` are any names. `hit_start` and `hit_end` are checked against the swing. `next` is the first frame on which the next hit of a combo may take over, `cancel` the first on which anything else may, such as a dodge. In a clip with several hits, call them `hit1_start`, `hit1_end`, `hit2_start` and so on. For a knee strike, `hit_knee_start` and `hit_knee_end`.
 - A key lists **only the controls that change there**. Each control has its own timeline, which is how you offset parts: key the hips at frame 10 and the hand at frame 13.
 - Two entries may share a frame, when controls need different easing.
 - A control you never key stays in a relaxed standing pose. One you stop keying holds its last value.
@@ -106,6 +108,8 @@ The first and the last frame stay exactly your keys, so clips still join. All of
 - **Look at the two hand rows.** The inside of the hand and fingers is light, the back dark, the thumb yellow, and the white stripe is the thumb side of the forearm. [What to ask](joints.md#look-at-the-hands).
 - `wrist_r: -13..9 deg to the palm, 8..12 to the thumb; forearm turns 54; ... shoulder moves 19` describes one arm over the whole clip. A minus is the other way: to the back of the hand, or to the little finger. On the striking arm the forearm should turn 40 or more and the wrist should bend through 10 or more.
 
-**A clip from elsewhere** goes through the same checks: `motion.py check clip.glb -o out`, with `--loop` for a cycle. It cannot say where it hits or what it holds, so tell the script: `--hits 9,24-27` (one frame, or the first and last of a window) and `--weapon r:90` (hand and cm, `r:110:both` for two hands on it).
+**A combo** gets a report of its own after the clips, `=== the combo: a -> b -> c`. It says when each hit lands, from when a click takes over, and how fast the hits follow each other. Its problems are about the way from one hit to the next ([what to do](strikes.md#messages)), and its two films show quick clicks and late ones.
+
+**A clip from elsewhere** goes through the same checks: `motion.py check clip.glb -o out`, with `--loop` for a cycle. It cannot say where it hits or what it holds, so tell the script: `--hits 9,24-27` (one frame, or the first and last of a window) and `--weapon r:90` (hand and cm, `r:110:both` for two hands on it). A combo of several files: `motion.py check a.glb b.glb c.glb --hits 5-8,5-8,6-9 --next 12,12`, with one entry in `--hits` for each file and one in `--next` for each but the last.
 
 Limits: one humanoid, no face, cloth or second character.
