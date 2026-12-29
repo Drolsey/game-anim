@@ -1,4 +1,4 @@
-{"name": "katana_combo", "fps": 30, "length": 74, "loop": false,
+{"name": "flurry_katana", "fps": 30, "length": 74, "loop": false,
  "weapon": {"hand": "r", "length": 78, "offhand": 17},
  "events": {"hit1_start": 9, "hit1_end": 12, "hit2_start": 18, "hit2_end": 21, "hit3_start": 28, "hit3_end": 31, "hit4_start": 45, "hit4_end": 48, "cancel": 56},
  "keys": [

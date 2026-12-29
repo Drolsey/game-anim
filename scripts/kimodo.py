@@ -16,8 +16,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-from motion import (FWD, H, HANDS, LEFT, NAMES, PARENT, REST, UP, WRIST_LIMITS, across, basis, curve, fail, limb, measure, mix, norm, painter, pictures,
-                    quats, read_bvh, read_clip, report, rot, shoulder, soften, solve, spans, turned, unit, windows, write_glb)
+from motion import (FWD, H, HANDS, LEFT, NAMES, PARENT, REST, UP, WRIST_LIMITS, across, angles, basis, curve, fail, limb, measure, mix, norm, painter, pictures,
+                    quats, read_bvh, read_clip, report, rot, shoulder, soften, solve, spans, turned, ungl, unit, windows, write_glb)
 
 FPS, MOST, LONGEST = 30, 19, 300                          # Kimodo's own rate, and what it was made for: fewer than 20 poses, up to 10 seconds
 LEAD, HOLD, TAIL = 30, 6, 15                              # frames before a clip (Kimodo starts facing forward and needs time to get into the first pose), at rest on both ends, and after it
@@ -64,16 +64,6 @@ def turns(v):
     x, y, z = unit(v).T
     k = np.stack([0 * x, -z, y, z, 0 * x, -x, -y, x, 0 * x], -1).reshape(-1, 3, 3)
     return np.eye(3) + np.sin(a) * k + (1 - np.cos(a)) * (k @ k)
-
-
-def angles(m):
-    """A turn as lean, tilt and turn in degrees: rot() of motion.py backwards."""
-    return np.degrees(np.stack([-np.arcsin(np.clip(m[:, 1, 2], -1, 1)), np.arctan2(m[:, 1, 0], m[:, 1, 1]), -np.unwrap(np.arctan2(m[:, 0, 2], m[:, 2, 2]))], 1))
-
-
-def ungl(v):
-    """glTF axes -> [forward, right, up]: gl() of motion.py backwards."""
-    return np.stack([v[..., 2], -v[..., 0], v[..., 1]], -1)
 
 
 # ---------- from one skeleton to the other ----------
@@ -298,7 +288,8 @@ def finish(X, D, clip, chans=None, own=None, frames=None):
 
 # ---------- the two commands ----------
 def handed(clip, frames=None):
-    """The poses of a clip that Kimodo gets: the frames you picked, or every key with a name, or all keys. The first and the last one always go along.
+    """The poses of a clip that Kimodo gets: the frames you picked, or every key with a name, or all keys. The first and the last one always go along,
+    and in a combo the one from which the next hit starts.
     Returns their frames, the frames of the take they belong to, and the names of all keys."""
     names = {}
     for k in clip["keys"]:
@@ -308,7 +299,7 @@ def handed(clip, frames=None):
     if frames and not all(0 <= f <= clip["length"] for f in frames):
         fail(f"--frames must lie within the clip, 0 to {clip['length']}")
     named = [f for f, name in names.items() if name]
-    frames = sorted({0, clip["length"], *(frames or (named if len(named) > 2 else names))})
+    frames = sorted({0, clip["length"], clip.get("events", {}).get("next", 0), *(frames or (named if len(named) > 2 else names))})
     if len(frames) + 2 > MOST:
         fail(f"{len(frames)} poses are too many, Kimodo takes {MOST - 2}. Pick the ones that matter with --frames (now: {','.join(map(str, frames))})")
     when = LEAD + np.round(np.array(frames) * FPS / clip.get("fps", FPS)).astype(int)
@@ -324,7 +315,7 @@ def look(clip, path, W=None, P=None):
     fps = clip.get("fps", FPS)
     if W is not None:
         write_glb(path, {"name": Path(path).stem, "fps": fps}, W, P)
-    return measure(path, False, fps, clip.get("events", {}), clip.get("weapon"))
+    return measure(path, False, fps, clip.get("events", {}), clip.get("weapon"), clip.get("first"))
 
 
 def send(path, text, out=None, takes=8, seed=1, frames=None):
@@ -610,9 +601,15 @@ def selftest():
         P = quiet(best, [tmp / "calm.bvh"], None, tmp / "calm", last=LEAD + 20)[0][0]["P"][-7:] * [1, 0, 1]
         assert apart(P[:, 1], P[-1, 1]).max() > 1.5 and apart(P[:, 0], P[-1, 0]).max() < .5, (apart(P[:, 1], P[-1, 1]).max(), apart(P[:, 0], P[-1, 0]).max())
 
+        # a hit of a combo: the pose from which the next one goes on is handed over too, and this one ends on guard, not where it began
+        clip, _, _, P = take("fists_2_cross", tmp / "hit.bvh", 2)
+        keys, _, _ = handed(clip)
+        rows, _ = quiet(best, [tmp / "hit.bvh"], folder / "fists_2_cross.json", tmp / "hit")
+        assert clip["events"]["next"] in keys and apart(rows[0]["P"][keys], P[keys]).max() < .1 and not rows[0]["bad"], (keys, rows[0]["bad"])
+
         # what cannot work is refused
         assert "loop" in refused(send, folder / "walk.json", "A person walks.", tmp / "no")
-        assert "too many" in refused(send, folder / "kick_combo.json", "A person fights.", tmp / "no", frames=list(range(20)))
+        assert "too many" in refused(send, folder / "flurry_fists.json", "A person fights.", tmp / "no", frames=list(range(20)))
         assert "within the clip" in refused(send, folder / "jab.json", "A person jabs.", tmp / "no", frames=[5, 90])
         long = json.loads((folder / "jab.json").read_text()) | {"length": 270}
         (tmp / "long.json").write_text(json.dumps(long))

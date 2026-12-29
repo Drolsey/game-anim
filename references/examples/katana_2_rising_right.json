@@ -1,0 +1,38 @@
+{"name": "katana_2_rising_right", "fps": 30, "length": 32, "loop": false, "after": "katana_1_down_left.json",
+ "weapon": {"hand": "r", "length": 78, "offhand": 17},
+ "events": {"hit_start": 6, "hit_end": 9, "next": 13},
+ "keys": [
+  {"frame": 2, "pose": {
+    "root": [0, 0],
+    "foot_l": [30, -12, 0]}},
+  {"frame": 4, "name": "load", "ease": "accelerate", "pose": {
+    "hips": [7, -2, 73], "hips_rot": {"turn": -28, "lean": 5}, "chest_rot": {"turn": -66, "lean": 24}, "head_rot": {"turn": -4, "lean": 10},
+    "foot_r": [-20, 15, 0], "foot_r_rot": {"turn": 30, "lean": 24},
+    "hand_r": [15, -46, -26], "blade_r": [-0.6, -0.65, -0.5]}},
+  {"frame": 6, "name": "fire", "pose": {
+    "hips": [18, 0, 76], "hips_rot": {"turn": 4, "lean": 3}, "chest_rot": {"turn": -39, "lean": 15},
+    "foot_l": [43, -12, 4], "foot_l_rot": {"lean": -10},
+    "elbow_l": [0.3, -0.7, -0.7], "hand_r": [28, -36, -16], "blade_r": [-0.7, -0.7, -0.05]}},
+  {"frame": 7, "name": "rising to the right", "pose": {
+    "root": [18, 0], "hips": [26, 1, 80], "hips_rot": {"turn": 20, "lean": 2}, "chest_rot": {"turn": 17, "lean": -1}, "head_rot": {"turn": 0, "lean": 6},
+    "foot_l": [48, -12, 0], "foot_l_rot": {"turn": 6}, "foot_r": [-18, 15, 1], "foot_r_rot": {"turn": 36, "lean": 32},
+    "hand_r": [55, 7, -5], "blade_r": [0.6, -0.8, -0.05]}},
+  {"frame": 9, "name": "follow", "pose": {
+    "hips": [27, 2, 83], "hips_rot": {"turn": 30, "lean": 0}, "chest_rot": {"turn": 47, "lean": 4},
+    "foot_r": [-10, 15, 3],
+    "elbow_l": null, "hand_r": [22, 27, 46], "blade_r": [0.05, 0.1, 1]}},
+  {"frame": 13, "name": "high on the right", "pose": {
+    "hips": [24, 3, 81], "hips_rot": {"turn": 35, "lean": 1}, "chest_rot": {"turn": 58, "lean": 8}, "head_rot": {"turn": 3, "lean": 6},
+    "foot_r": [-2, 15, 0], "foot_r_rot": {"turn": 36, "lean": 18},
+    "hand_r": [13, 37, 30], "blade_r": [-0.3, 0.2, 0.92]}},
+  {"frame": 20, "pose": {
+    "hips": [20, 1, 83], "hips_rot": {"turn": 26, "lean": 1}, "chest_rot": {"turn": 32, "lean": 9},
+    "foot_l_rot": {},
+    "hand_r": [32, 14, -8], "blade_r": [0.55, 0, 0.83]}},
+  {"frame": 25, "pose": {
+    "head_rot": {"lean": 4},
+    "hand_r": [38, 4, -23], "blade_r": [0.79, -0.08, 0.57]}},
+  {"frame": 32, "name": "ready", "pose": {
+    "root": [18, 0], "hips": [18, 0, 86], "hips_rot": {"turn": 20}, "chest_rot": {"turn": 16, "lean": 6}, "head_rot": {"lean": 4},
+    "foot_l": [48, -12, 0], "foot_l_rot": {}, "foot_r": [-2, 15, 0], "foot_r_rot": {"turn": 35, "lean": 8},
+    "hand_r": [38, 2, -22], "blade_r": [0.8, -0.1, 0.55]}}]}
